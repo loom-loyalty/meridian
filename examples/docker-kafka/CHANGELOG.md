@@ -1,5 +1,12 @@
 # @meridian/example-docker-kafka
 
+## 0.0.10
+
+### Patch Changes
+
+- Updated dependencies [8d1972c]
+  - @loom-loyalty/meridian-types@0.9.0
+
 ## 0.0.9
 
 ### Patch Changes
