@@ -496,6 +496,23 @@ export interface SpecSection {
 export type CriterionKind = "scenario" | "invariant" | "contract" | "objective";
 
 /**
+ * What a criterion protects, independent of its `kind`. A security
+ * requirement can be a scenario, an invariant, a contract, or an
+ * objective; `concern` is what lets a domain gate it, and a trace find
+ * it, as security. Absent means `behavior`. See KNOWLEDGE-SPEC.md §5.3.
+ *
+ * @experimental
+ */
+export type CriterionConcern =
+  | "behavior"
+  | "security"
+  | "privacy"
+  | "performance"
+  | "reliability"
+  | "cost"
+  | "custom";
+
+/**
  * The measurable limit of an `objective` criterion, in a form a machine
  * can compare. A measured value satisfies the objective when
  * `value <comparator> threshold` holds.
@@ -527,6 +544,12 @@ export interface AcceptanceCriterion {
   /** The section this criterion belongs to. Decides who gates changes to it. */
   sectionId: SpecSectionId;
   kind: CriterionKind;
+  /**
+   * What the criterion protects. Set when the criterion is added and
+   * never changed by a `replace_criterion`: moving a criterion to another
+   * concern means retiring it and adding a new one. Absent: `behavior`.
+   */
+  concern?: CriterionConcern;
   /** Short name for people, e.g. `"Refund never exceeds the original charge"`. */
   title: string;
   /** The criterion itself, in `format`. */
@@ -916,6 +939,12 @@ export interface ProposalGateConfig {
    * matching config with `nodeTypeIds` wins over one without.
    */
   nodeTypeIds?: NodeTypeId[];
+  /**
+   * Apply this config to proposals that add, replace, or retire criteria
+   * with one of these concerns, in addition to whatever other config
+   * matches: the tiers required are the union (KNOWLEDGE-SPEC.md §8.2).
+   */
+  criterionConcerns?: CriterionConcern[];
   /** Which enforcement tiers apply. */
   enforcement: EnforcementTier[];
   /** Reviewer agents for the `agent_review` tier. */

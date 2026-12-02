@@ -130,13 +130,13 @@ An item with no declared criteria is unaffected by this section.
 
 A `DeliveryTrace` is the chain in §2, returned whole. A `DeliveryTraceQuery` names where to start: a criterion, a work item, a build, a deployment, or a knowledge node. An implementation that stores delivery records MUST be able to answer a trace from each of the five.
 
-| Starting from | The trace is built by                                                                                                                                       |
-| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A criterion   | Work items with a `satisfy` entry naming it → builds listing those items → their deployments → runs for the criterion                                       |
-| A work item   | Its declared criteria; builds listing it; their deployments and runs                                                                                        |
-| A build       | Its `workItemIds` and `specRevisions`; criteria those items declared; its deployments and runs                                                              |
-| A deployment  | Its build, then as for a build; plus the builds of the deployments it superseded, for the full set of work behind what is running                           |
-| A node        | The current deployment of the node in each environment, then as for a deployment; for an environment or resource node, the deployments that ran in or on it |
+| Starting from | The trace is built by                                                                                                                                                                                                                               |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A criterion   | Work items with a `satisfy` entry naming it → builds listing those items → their deployments → runs for the criterion                                                                                                                               |
+| A work item   | Its declared criteria; builds listing it; their deployments and runs                                                                                                                                                                                |
+| A build       | Its `workItemIds` and `specRevisions`; criteria those items declared; its deployments and runs                                                                                                                                                      |
+| A deployment  | Its build, then as for a build; plus the builds of the deployments it superseded, for the full set of work behind what is running                                                                                                                   |
+| A node        | The current deployment of the node in each environment, then as for a deployment; for an environment or resource node, the deployments that ran in or on it; for an interface node, the current deployments of the nodes that provide or consume it |
 
 `proposalIds` lists the accepted proposals that added or last changed each criterion on the trace, found through the `cause` of the revision that introduced that content. With the work items, they are the answer to "why was this built": the rationale, the decisions recorded while drafting, the reviews, and the cost of not building it.
 

@@ -14,6 +14,10 @@ new `delivery.ts` module adds `Build`, `Deployment`, `VerificationRun` and
 `DeliveryTrace`, which tie a criterion to the shipped product; a work item
 with declared criteria reaches `done` only with passing verification, unless a
 steward records a `CriteriaWaiver` (`WorkItem.criteriaWaivers`).
+A criterion can name its `concern` (`security`, `privacy`, `performance` and
+so on), and `ProposalGateConfig.criterionConcerns` lets a domain add gates for
+those criteria. KNOWLEDGE-SPEC.md §5.4 says how interfaces between systems
+are modelled, with a security contract on each.
 `McpErrorReason` gains `spec_first_required` and `criteria_unverified`.
 Everything above is optional and experimental.
 
