@@ -842,6 +842,24 @@ export interface ProposalEvidence {
 }
 
 /**
+ * One remark a reviewer made on a proposal, anchored to what it is about
+ * when that is narrower than the whole proposal. Comments are the
+ * reviewer's words, kept with the review; a `QualityCheck` is a named
+ * finding. See KNOWLEDGE-SPEC.md §8.2 ("Commentary").
+ *
+ * @experimental
+ */
+export interface ReviewComment {
+  body: string;
+  /** The section the remark is about. */
+  sectionId?: SpecSectionId;
+  /** The criterion the remark is about. */
+  criterionId?: CriterionId;
+  /** Index into the proposal's `operations` of the operation it is about. */
+  operationIndex?: number;
+}
+
+/**
  * One enforcement-tier decision on a proposal, with its reviewer.
  *
  * @experimental
@@ -854,6 +872,10 @@ export interface ProposalReview {
   decidedAt: Timestamp;
   /** How the review was reached. Absent means `written`. */
   basis?: ReviewBasis;
+  /** The reviewer's overall reason for the decision, in their own words. */
+  comment?: string;
+  /** Remarks on particular sections, criteria, or operations. */
+  comments?: ReviewComment[];
 }
 
 /**

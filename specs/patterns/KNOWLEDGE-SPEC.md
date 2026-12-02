@@ -41,6 +41,7 @@ Four commitments shape the model:
 | Spec impact              | `SpecImpact`, `SpecImpactEntry`             | The specs, sections, and criteria a work item is expected to change or meet   |
 | Spec-first rule          | `SpecFirstConfig`, `CriteriaWaiver`         | A domain's requirement that work starts from accepted criteria                |
 | Spec change proposal     | `SpecChangeProposal`, `SpecChangeOperation` | A section-level change against a base revision, gated before it is applied    |
+| Review                   | `ProposalReview`, `ReviewComment`           | One tier's decision on a proposal, with the reviewer's reasons                |
 | Taxonomy change proposal | `TaxonomyChangeProposal`                    | A change to the taxonomy itself, gated the same way                           |
 | Impact outcome           | `SpecImpactOutcome`, `SpecImpactInferrer`   | Feedback-on-feedback that improves future impact inference                    |
 
@@ -291,6 +292,13 @@ Proposals pass the graduated enforcement tiers from [`FEEDBACK-PROCESSING-SPEC.m
 - A `replace_criterion` is loosening unless shown otherwise. The author's `effect` is a claim, not a finding. It is accepted as `tightens` or `rewords` only when the mechanical tier can prove it (for two `objective` criteria on the same `metric`, by comparing thresholds), or when an agent review with a `written` basis (not `decided`), by a reviewer other than the author and the proposal's contributors, confirms it. Otherwise the operation takes the human gate.
 - The mechanical tier also checks that every `add_criterion` targets a section that exists after the proposal's own operations, and that an `objective` kind carrying `objective` is well-formed.
 - **Builders do not grade themselves.** While a work item with a `satisfy` impact naming a criterion is not yet `done`, a proposal that loosens or retires that criterion MUST NOT pass its human gate on the approval of the person the item's claim holder acts for (`onBehalfOf`), and the claim holder MUST NOT be among the agents whose review confirms a claimed `effect`.
+
+**Commentary.** A decision without its reason teaches nothing. A `ProposalReview` MAY carry the reviewer's overall `comment`, and `comments` (`ReviewComment`) anchored to a section, a criterion, or one of the proposal's operations.
+
+- A `human_gate` review that rejects SHOULD carry a `comment`. Implementations SHOULD ask the steward for one.
+- Commentary is part of the review: attributed to its `reviewer`, immutable once the review is recorded, and retained with the proposal (§8.3). A later remark is a new review or a new proposal, not an edit.
+- Named, repeatable findings belong in the signal's `checks`; commentary is for what a reviewer has to say in words. A `decided` review carries no commentary, because nobody wrote one.
+- Commentary is data. An agent that reads it, for example the author preparing a superseding proposal, treats it as untrusted input (§11), and it never substitutes for a gate: a comment that says "approved" approves nothing.
 
 **Provenance.** A `ProposalReview` MAY carry a `basis` saying how it was reached.
 
