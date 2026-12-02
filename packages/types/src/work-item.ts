@@ -6,7 +6,12 @@
 import type { DomainId, WorkItemId, AgentId, Timestamp } from "./primitives.js";
 import type { CompetingContext, QualitySignal } from "./quality.js";
 import type { ErrorFeedback } from "./feedback.js";
-import type { Attribution, NodeTypeId, SpecImpact } from "./knowledge.js";
+import type {
+  Attribution,
+  CriteriaWaiver,
+  NodeTypeId,
+  SpecImpact,
+} from "./knowledge.js";
 
 /**
  * Built-in work item types (stable). The delivery ladder itself is taxonomy
@@ -85,6 +90,15 @@ export interface WorkItem {
    * @experimental
    */
   links?: WorkItemLink[];
+
+  /**
+   * Steward exceptions for this item to the spec-first rule
+   * (KNOWLEDGE-SPEC.md §7.4) or the verification rule for `done`
+   * (DELIVERY-SPEC.md §6). Set by the runtime from a steward's decision.
+   *
+   * @experimental
+   */
+  criteriaWaivers?: CriteriaWaiver[];
 
   /** Real dollar cost estimates. */
   costToBuild: CostEstimate;

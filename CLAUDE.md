@@ -43,7 +43,7 @@ The spec defines six primitives that any platform must implement: agent lifecycl
 
 ### Experimental features
 
-Types marked `@experimental` may change in minor versions. Currently experimental: `PermissionScope`, `InvocationContext`, `SnapshotId`, `RuntimeRequirements`, `QualitySignal`, `EnforcementTier`, `CompetingContext`, everything in `packages/types/src/knowledge.ts` (`TaxonomyDefinition`, `NodeType`, `RelationType`, `KnowledgeNode`, `Relation`, `Spec`, `SpecRevision`, `SpecImpact`, `SpecChangeProposal`, `TaxonomyChangeProposal`, `DomainDeliveryLadder` and related shapes, including the optional `NodeType.domain`, `RelationType.domain`, `TaxonomyDefinition.domainLadders` and `SetDeliveryLadderOperation.domain` fields), everything in `packages/types/src/mcp.ts` (the MCP binding: `McpToolName`, `McpPermissionTier`, `ExternalAgent`, tool inputs and outputs; see `specs/patterns/MCP-SPEC.md`), `WorkItemClaim`, `WorkItemLink`, the optional `WorkItem` fields `parentId`, `typeId`, `specImpact`, `claim` and `links`, and the optional `Domain.proposalGates` field. Stable types are frozen for the v1.x line.
+Types marked `@experimental` may change in minor versions. Currently experimental: `PermissionScope`, `InvocationContext`, `SnapshotId`, `RuntimeRequirements`, `QualitySignal`, `EnforcementTier`, `CompetingContext`, everything in `packages/types/src/knowledge.ts` (`TaxonomyDefinition`, `NodeType`, `RelationType`, `KnowledgeNode`, `Relation`, `Spec`, `SpecRevision`, `SpecImpact`, `SpecChangeProposal`, `TaxonomyChangeProposal`, `DomainDeliveryLadder`, `AcceptanceCriterion`, `SpecFirstConfig`, `CriteriaWaiver` and related shapes, including the optional `NodeType.domain`, `RelationType.domain`, `TaxonomyDefinition.domainLadders` and `SetDeliveryLadderOperation.domain` fields), everything in `packages/types/src/mcp.ts` (the MCP binding: `McpToolName`, `McpPermissionTier`, `ExternalAgent`, tool inputs and outputs; see `specs/patterns/MCP-SPEC.md`), everything in `packages/types/src/delivery.ts` (delivery records: `Build`, `Deployment`, `VerificationRun`, `DeliveryTrace`; see `specs/patterns/DELIVERY-SPEC.md`), `WorkItemClaim`, `WorkItemLink`, the optional `WorkItem` fields `parentId`, `typeId`, `specImpact`, `claim`, `links` and `criteriaWaivers`, and the optional `Domain.proposalGates` and `Domain.specFirst` fields. Stable types are frozen for the v1.x line.
 
 ## Coding conventions
 
@@ -68,6 +68,8 @@ Types marked `@experimental` may change in minor versions. Currently experimenta
 - `PermissionScope` — what services/methods an agent can access (experimental)
 - `McpToolInputs` / `McpToolOutputs` — the MCP tool contract for assistants and externally hosted agents (experimental; see `specs/patterns/MCP-SPEC.md`)
 - `KnowledgeNode` / `Spec` / `SpecChangeProposal` — tenant-defined knowledge graph, living specs, and the gated proposals that update them (experimental; see `specs/patterns/KNOWLEDGE-SPEC.md`)
+- `AcceptanceCriterion` — a checkable statement (scenario, invariant, contract, objective) attached to a spec section, with a stable id (experimental; see `specs/patterns/KNOWLEDGE-SPEC.md` §5.3)
+- `Build` / `Deployment` / `VerificationRun` / `DeliveryTrace` — the records that trace a criterion to the shipped product (experimental; see `specs/patterns/DELIVERY-SPEC.md`)
 
 ## What not to do
 

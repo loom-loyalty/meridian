@@ -60,6 +60,8 @@ Gates are composable. A domain might require mechanical checks on all work items
 
 Gates for changes to the domain's knowledge (spec and taxonomy change proposals) are configured separately, in `proposalGates` (experimental). See [`KNOWLEDGE-SPEC.md`](KNOWLEDGE-SPEC.md) §8.2.
 
+A domain MAY also require that its work starts from accepted acceptance criteria, with `specFirst` (experimental). See [`KNOWLEDGE-SPEC.md`](KNOWLEDGE-SPEC.md) §7.4. Whatever a domain configures, a proposal that loosens or retires an acceptance criterion takes the human gate.
+
 ---
 
 ## 6. Cross-domain work
