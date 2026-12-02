@@ -9,6 +9,7 @@
  * @experimental - all types in this module
  */
 
+import type { DeliveryTrace, DeliveryTraceQuery } from "./delivery.js";
 import type { ErrorCategory } from "./errors.js";
 import type {
   CompetingContextFeedback,
@@ -95,7 +96,8 @@ export type McpReadToolName =
   | "meridian_get_spec"
   | "meridian_get_taxonomy"
   | "meridian_get_domain"
-  | "meridian_get_proposal";
+  | "meridian_get_proposal"
+  | "meridian_get_trace";
 
 /**
  * Tools that require the `propose` tier.
@@ -741,6 +743,33 @@ export interface McpGetProposalInput {
   proposalId: ChangeProposalId;
 }
 
+/**
+ * Input of `meridian_get_trace`: where the trace starts
+ * (DELIVERY-SPEC.md §7).
+ *
+ * @experimental
+ */
+export interface McpGetTraceInput {
+  query: DeliveryTraceQuery;
+}
+
+/**
+ * Output of `meridian_get_trace`. A runtime that stores no delivery
+ * records still answers, with empty `builds`, `deployments`, and `runs`.
+ *
+ * @experimental
+ */
+export interface McpGetTraceOutput {
+  trace: DeliveryTrace;
+  /** True when the server left records out to bound the result. */
+  truncated?: boolean;
+  /**
+   * True when objects on the chain were left out because the caller
+   * cannot read them. Carries no count and no ids (DELIVERY-SPEC.md §7.1).
+   */
+  redacted?: boolean;
+}
+
 // -----------------------------------------------------------------------
 // Propose tools
 // -----------------------------------------------------------------------
@@ -1049,6 +1078,7 @@ export interface McpToolInputs {
   meridian_get_taxonomy: McpGetTaxonomyInput;
   meridian_get_domain: McpGetDomainInput;
   meridian_get_proposal: McpGetProposalInput;
+  meridian_get_trace: McpGetTraceInput;
   meridian_create_work_item: McpCreateWorkItemInput;
   meridian_transition_work_item: McpTransitionWorkItemInput;
   meridian_claim_work_item: McpClaimWorkItemInput;
@@ -1076,6 +1106,7 @@ export interface McpToolOutputs {
   meridian_get_taxonomy: McpGetTaxonomyOutput;
   meridian_get_domain: McpDomainView;
   meridian_get_proposal: McpProposalView;
+  meridian_get_trace: McpGetTraceOutput;
   meridian_create_work_item: McpWorkItemOutput;
   meridian_transition_work_item: McpTransitionOutput;
   meridian_claim_work_item: McpClaimOutput;

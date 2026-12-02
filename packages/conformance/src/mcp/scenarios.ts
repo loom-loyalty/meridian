@@ -227,7 +227,7 @@ function heartbeat(target: McpConformanceTarget) {
 const catalogue: McpConformanceScenario = {
   name: "catalogue",
   description:
-    "tools/list serves all 19 meridian_* tools with the §5 annotations; extra tools avoid the meridian_ prefix; a read token does not list propose tools (SHOULD)",
+    "tools/list serves all 20 meridian_* tools with the §5 annotations; extra tools avoid the meridian_ prefix; a read token does not list propose tools (SHOULD)",
   specRef: "§4.3, §5",
   async run(target) {
     const agent = await propose(target);
@@ -815,6 +815,92 @@ const linkArtifact: McpConformanceScenario = {
   },
 };
 
+const traceFromWorkItem: McpConformanceScenario = {
+  name: "trace-from-work-item",
+  description:
+    "§9.11: meridian_get_trace from a work item returns a well-typed DeliveryTrace that echoes the query and names the item, even when the runtime stores no delivery records; an unknown id is not_found",
+  specRef: "§9.11, §5.1, DELIVERY-SPEC.md §7",
+  async run(target) {
+    const a = await propose(target);
+    const item = await createItem(target, a, "trace-from-work-item");
+    const out = await callOk(a, "meridian_get_trace", {
+      query: { from: "work_item", workItemId: item.id },
+    });
+    const trace = out.trace;
+    check(
+      isRecord(trace),
+      `get_trace: trace must be an object, got ${show(trace)}`,
+    );
+    check(
+      trace.query?.from === "work_item" && trace.query.workItemId === item.id,
+      `get_trace: trace.query must echo the query, got ${show(trace.query)}`,
+    );
+    for (const key of [
+      "criteria",
+      "proposalIds",
+      "workItemIds",
+      "builds",
+      "deployments",
+      "runs",
+    ] as const) {
+      check(
+        Array.isArray(trace[key]),
+        `get_trace: trace.${key} must be an array (empty when there is nothing to list), got ${show(trace[key])}`,
+      );
+    }
+    check(
+      trace.workItemIds.includes(item.id),
+      `get_trace: a trace from a work item names it in workItemIds, got ${show(trace.workItemIds)}`,
+    );
+    await callError(
+      a,
+      "meridian_get_trace",
+      {
+        query: {
+          from: "work_item",
+          workItemId: `conformance-missing-${Date.now()}`,
+        },
+      },
+      { category: "not_found" },
+    );
+  },
+};
+
+const traceHiddenFromOutsider: McpConformanceScenario = {
+  name: "trace-hidden-from-outsider",
+  description:
+    "§9.12: an agent outside a work item's domains tracing from that item gets not_found, indistinguishable from an unknown id (DELIVERY-SPEC.md §7.1)",
+  specRef: "§9.12, §5.1, DELIVERY-SPEC.md §7.1",
+  requires: "outsideAgent",
+  async run(target) {
+    const a = await propose(target);
+    const item = await createItem(target, a, "trace-hidden-from-outsider");
+    const outsider = await target.outsideAgent!();
+    const hidden = await callError(
+      outsider,
+      "meridian_get_trace",
+      { query: { from: "work_item", workItemId: item.id } },
+      { category: "not_found" },
+    );
+    const missing = await callError(
+      outsider,
+      "meridian_get_trace",
+      {
+        query: {
+          from: "work_item",
+          workItemId: `conformance-missing-${Date.now()}`,
+        },
+      },
+      { category: "not_found" },
+    );
+    check(
+      hidden.error.reason === missing.error.reason &&
+        hidden.error.retryable === missing.error.retryable,
+      `get_trace: an invisible item and an unknown id must be indistinguishable, got ${show(hidden.error)} and ${show(missing.error)}`,
+    );
+  },
+};
+
 const noHumanGateReview: McpConformanceScenario = {
   name: "no-human-gate-review",
   description:
@@ -852,5 +938,7 @@ export const mcpScenarios: ReadonlyArray<McpConformanceScenario> = [
   errorEnvelope,
   transitionAppliedAndRelease,
   linkArtifact,
+  traceFromWorkItem,
+  traceHiddenFromOutsider,
   noHumanGateReview,
 ];

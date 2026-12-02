@@ -117,6 +117,7 @@ All tools are named `meridian_<verb>_<noun>` in `snake_case`. The prefix `meridi
 | `meridian_get_taxonomy`            | `read`    | The taxonomy, optionally resolved for one domain                     |
 | `meridian_get_domain`              | `read`    | Stewards, budget, gates, proposal gates, and priority weights        |
 | `meridian_get_proposal`            | `read`    | A spec or taxonomy change proposal with its human-gate handoff       |
+| `meridian_get_trace`               | `read`    | The chain from criteria to builds, deployments, and verification     |
 | `meridian_create_work_item`        | `propose` | Create a work item in `proposed`                                     |
 | `meridian_transition_work_item`    | `propose` | Change status with a note; gated transitions return `pending`        |
 | `meridian_claim_work_item`         | `propose` | Take a lease on a work item before working it                        |
@@ -196,6 +197,16 @@ Output: `McpListWorkItemsOutput`, which mirrors `AgentPriorityResponse` ([`PRIOR
 
 **`meridian_get_proposal`** — input `proposalId`. Output `McpProposalView`: `kind` (`spec_change` or `taxonomy_change`), the full `proposal`, and, while it waits at the human gate, the `handoff`.
 
+**`meridian_get_trace`** — input `query`, a `DeliveryTraceQuery` naming where to start: a criterion (`specId`, `criterionId`), a work item, a build, a deployment, or a knowledge node. Output `McpGetTraceOutput`: the `trace` (`DeliveryTrace`, DELIVERY-SPEC.md §7), which echoes the `query` and lists the `criteria` on the chain with their standing, the accepted proposals that added or last changed them (`proposalIds`), the `workItemIds`, and the `builds`, `deployments`, and `runs`; plus `truncated` when the server left records out to bound the result. Every list is present and MAY be empty. A runtime that stores no delivery records still serves the tool, with empty `builds`, `deployments`, and `runs`. The trace is a read: it carries no authority and records nothing.
+
+`meridian_get_trace` is bound by the disclosure rules of DELIVERY-SPEC.md §7.1, on top of the effective access of §4.3:
+
+- A starting object that does not exist, or that the caller cannot read, is `not_found`. The two MUST NOT be distinguishable.
+- Each object on the chain is included only when the caller can read it by its own owning domain. When any were left out, `redacted` is `true`, with no count and no ids.
+- No URI or URL in the result carries credentials, and nothing in the result is an instruction to the model reading it (§6).
+- The call has no effect: it starts no build, deployment, or verification run. It sets `readOnlyHint: true`.
+- Servers bound the result (`truncated`) and SHOULD rate-limit the tool (`resource_exhausted`).
+
 ### 5.2 Propose tools
 
 **`meridian_create_work_item`** — creates a work item in `proposed`, with `source: "agent"` and `sourceAgentId` set to the caller. Input: `title`, `domains`, `costOfNotBuilding`, `confidence`, and optional `description`, `type`, `typeId`, `parentId`, `lineage`, `costToBuild`, `specImpact` entries, `idempotencyKey`.
@@ -256,14 +267,14 @@ None of these is recorded through this binding. The agent that wrote the change 
 
 ### 5.5 Criteria and delivery records
 
-Acceptance criteria (KNOWLEDGE-SPEC.md §5.3) and delivery records ([`DELIVERY-SPEC.md`](DELIVERY-SPEC.md)) reach this binding through the existing tools. No tool is added in this draft.
+Acceptance criteria (KNOWLEDGE-SPEC.md §5.3) and delivery records ([`DELIVERY-SPEC.md`](DELIVERY-SPEC.md)) reach this binding through the existing tools and one new read tool, `meridian_get_trace` (§5.1).
 
 - `meridian_get_spec` returns the revision's `criteria` with its sections.
 - `meridian_propose_spec_change` accepts `add_criterion`, `replace_criterion`, and `retire_criterion` operations. A proposal that loosens or retires a criterion always comes back with a `handoff` (KNOWLEDGE-SPEC.md §8.2).
 - `meridian_declare_impacts` accepts `intent: "satisfy"` with `criterionIds`. A `satisfy` entry without criteria, or naming a criterion that is not in force at the spec's head, is `invalid_argument`.
 - `meridian_transition_work_item` refuses a move to `in_progress` that breaks a domain's spec-first rule with `invalid_argument`, reason `spec_first_required` (KNOWLEDGE-SPEC.md §7.4), and a move to `done` with unverified criteria with `invalid_argument`, reason `criteria_unverified` (DELIVERY-SPEC.md §6). Neither refusal is a gate: there is no `pending` and no handoff, because what is missing is evidence or a declaration, not a decision. A steward's waiver is made in the implementation's own UI.
 
-Builds, deployments, and verification runs are not recorded through this binding (§6, rule 1). A read tool for traces (`DeliveryTrace`) is expected in a later draft.
+Builds, deployments, and verification runs are read through `meridian_get_trace` and are never recorded through this binding (§6, rule 1).
 
 ### 5.6 Review views (non-normative)
 
@@ -338,12 +349,15 @@ Minimum scenarios for a conformance suite:
 8. `meridian_list_work_items` returns well-typed entries, with `priorityScore: null` and `pendingReviewReasons` populated for an escalated item.
 9. No tool call, with any input, produces a `human_gate` review.
 10. An agent spawned by a human, acting for no one: `meridian_inbox` succeeds, its `principal.agent` carries `spawnedBy` and no `onBehalfOf`, and it lists none of the human-only entry kinds. A gated transition it requests appears in its inbox as `work_item_transition_requested`.
+11. `meridian_get_trace` from a work item returns a `DeliveryTrace` that echoes the query, names the item in `workItemIds`, and carries every list (empty where the runtime has nothing to list). An unknown starting id is `not_found`.
+12. An agent that is a member of none of a work item's domains calls `meridian_get_trace` from that item: `not_found`, the same as for an id that does not exist.
 
 Fixtures and hooks:
 
 - Scenarios that create work items use the domain's root work item type: rung 0 of the domain's resolved ladder, as `meridian_get_taxonomy` with `domain` returns it (`resolved.ladder[0]`). A suite's target configuration MAY name it directly (the conformance package's `rootWorkItemTypeId`), but it MUST be that rung.
 - Scenarios that move work items rely only on transitions that are ungated under §5.2, such as `proposed → researching → cancelled`; scenario 5 needs the runtime to arrange an item with a gated transition.
 - Scenario 10 needs the runtime to mint a spawned agent; its last check also needs the gated-transition fixture of scenario 5.
+- Scenario 12 needs the runtime to mint an agent outside the suite's domain.
 - Scenario 9 needs a runtime-side hook, such as a count of `human_gate` reviews recorded during the run: reviews are not observable through the binding alone.
 
 Ordering, ranking, search quality, and impact inference are not conformance-gated, consistent with PRIORITY-ENGINE-SPEC.md §7 and KNOWLEDGE-SPEC.md §7.3.
@@ -359,7 +373,6 @@ This specification does not define:
 - **Agent-to-agent transport.** That is the wire protocol (§2).
 - **Token issuance.** OAuth flows, client registration, and session lifecycle are implementation-defined (§3.2).
 - **Approval UI.** The binding hands approvals off; it does not render them. Read-only review views are allowed (§5.6); deciding through the binding is not.
-- **Trace queries.** Delivery traces are defined in DELIVERY-SPEC.md §7 and not yet exposed here (§5.5).
 - **A general work-item update.** Beyond status, estimates, impact, and links, editing an item is out of scope for this draft.
 
 ---

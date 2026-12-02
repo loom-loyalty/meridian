@@ -1,5 +1,6 @@
 ---
 "@loom-loyalty/meridian-types": minor
+"@loom-loyalty/meridian-conformance": minor
 ---
 
 Acceptance criteria and delivery records (KNOWLEDGE-SPEC 1.0.0-draft.2, new
@@ -13,5 +14,13 @@ new `delivery.ts` module adds `Build`, `Deployment`, `VerificationRun` and
 `DeliveryTrace`, which tie a criterion to the shipped product; a work item
 with declared criteria reaches `done` only with passing verification, unless a
 steward records a `CriteriaWaiver` (`WorkItem.criteriaWaivers`).
-`McpErrorReason` gains `spec_first_required` and `criteria_unverified`. No
-tool is added to the MCP catalogue. Everything is optional and experimental.
+`McpErrorReason` gains `spec_first_required` and `criteria_unverified`.
+Everything above is optional and experimental.
+
+The MCP catalogue gains one read tool, `meridian_get_trace`, which returns a
+`DeliveryTrace` from a criterion, work item, build, deployment or node. A
+runtime must now serve it to stay MCP-conformant; one that stores no delivery
+records answers with empty `builds`, `deployments` and `runs`. The conformance
+suite adds `trace-from-work-item` and `trace-hidden-from-outsider` (MCP-SPEC.md
+§9 scenarios 11 and 12); the second runs when the target provides
+`outsideAgent()`. DELIVERY-SPEC.md §7.1 sets what a trace may disclose.

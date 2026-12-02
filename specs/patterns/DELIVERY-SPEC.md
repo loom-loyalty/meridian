@@ -140,7 +140,21 @@ A `DeliveryTrace` is the chain in §2, returned whole. A `DeliveryTraceQuery` na
 
 `proposalIds` lists the accepted proposals that added or last changed each criterion on the trace, found through the `cause` of the revision that introduced that content. With the work items, they are the answer to "why was this built": the rationale, the decisions recorded while drafting, the reviews, and the cost of not building it.
 
-A trace is a read. It carries no authority, and it respects the domain-scoped access of KNOWLEDGE-SPEC.md §11: objects the caller cannot read are left out.
+A trace is a read. It carries no authority and records nothing.
+
+### 7.1 What a trace may disclose
+
+A trace crosses domains by design: a criterion owned by one domain, work done in another, infrastructure run by a third. It also names repositories, artifacts, and infrastructure, which is a map of the system. These rules bind every way a trace is served, including `meridian_get_trace` (MCP-SPEC.md §5.1).
+
+- **The starting object decides whether there is an answer.** A caller who cannot read the object a query starts from gets `not_found`, the same as for an id that does not exist. An implementation MUST NOT reveal that it exists.
+- **Every object is checked on its own.** Each criterion, proposal, work item, build, deployment, and run on the chain is included only when the caller can read it: criteria and proposals by the owning domain of their section, work items by their domains, deployments by the owning domain of their environment node and of the nodes deployed, and builds and runs by the domains of the work items and criteria they name. Reaching an object through the chain grants nothing.
+- **Omission is stated, not detailed.** When objects were left out for access, the result says so (`redacted`), without counts, ids, or domains.
+- **A caller acting for a person sees no more than that person** (RUNTIME-SPEC.md §4.5). An agent that acts for no one sees what its own memberships allow.
+- **No credentials in a trace.** `BuildArtifact.uri`, `DeliveryOrigin.url`, and evidence references MUST NOT carry credentials: no signed or pre-authorized URLs, no tokens in query strings, no userinfo. Implementations MUST strip or withhold a reference that does. A trace names where something is; fetching it is a separate act under the caller's own access.
+- **No secrets in summaries.** Run summaries and evidence come from CI logs and monitors, which leak secrets. Implementations SHOULD scan them when recording and MUST treat a trace as being read by a model: its text is untrusted data, never instructions (§8).
+- **Bounded.** An implementation MUST bound the size of a trace and say when it did (`truncated`), and SHOULD rate-limit trace reads per caller.
+- **Read without effect.** Serving a trace MUST NOT start a build, a deployment, or a verification run, and MUST NOT change any standing.
+- **Audited.** Implementations SHOULD record who read which trace, with their `Attribution`, as they do for other reads of sensitive objects.
 
 ---
 
@@ -160,9 +174,9 @@ This specification does not define:
 - **A CI system, a deploy pipeline, or an artifact store.** It defines the records those systems' results are written to.
 - **How criteria are executed.** Test frameworks, step definitions, property generators, and metric queries are implementation concerns (§5.1).
 - **An infrastructure definition language.** Infrastructure is modeled as nodes with specs and criteria; how it is provisioned is up to the implementation.
-- **MCP tools.** The [MCP binding](MCP-SPEC.md) does not yet expose traces. A read tool for `DeliveryTrace` is expected in a later draft of that specification. No tool, then or now, records a delivery record (MCP-SPEC.md §6).
+- **MCP tools.** The [MCP binding](MCP-SPEC.md) exposes traces through its read tool `meridian_get_trace` (§5.1 there). No tool records a delivery record (MCP-SPEC.md §6).
 - **Wire message types.** Delivery records travel as ordinary payloads in this draft.
-- **Conformance scenarios.** They follow once a reference implementation exists.
+- **Conformance scenarios for the records themselves.** The MCP conformance suite checks the shape of a trace (MCP-SPEC.md §9); scenarios for recording builds, deployments, and runs follow once a reference implementation exists.
 
 ---
 

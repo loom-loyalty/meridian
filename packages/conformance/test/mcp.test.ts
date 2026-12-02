@@ -37,6 +37,8 @@ interface FakeOptions {
   participantReason?: McpErrorReason;
   /** Default false. True leaves an expired claim on `workItem.claim`. */
   showExpiredClaims?: boolean;
+  /** `meridian_get_trace` answers callers outside the item's domains. */
+  traceIgnoresDomains?: boolean;
   /** Default false. True omits an empty `renewedClaims`. */
   omitEmptyRenewedClaims?: boolean;
   /** Default false. True lets items leave `done` and `cancelled`. */
@@ -364,6 +366,30 @@ function createFakeTarget(opts: FakeOptions = {}): McpConformanceTarget {
         p.status = "withdrawn";
         return ok({ kind: "taxonomy_change", proposal: p });
       }
+      case "meridian_get_trace": {
+        const query = args.query as { from: string; workItemId?: string };
+        const traced =
+          typeof query.workItemId === "string"
+            ? items.get(query.workItemId)
+            : undefined;
+        if (
+          !traced ||
+          (!opts.traceIgnoresDomains && !traced.domains.includes(me.domain))
+        ) {
+          return err("not_found", "nothing to trace from");
+        }
+        return ok({
+          trace: {
+            query,
+            criteria: [],
+            proposalIds: [],
+            workItemIds: [traced.id],
+            builds: [],
+            deployments: [],
+            runs: [],
+          },
+        });
+      }
       default:
         return err("internal", `${name} not implemented by the fake`);
     }
@@ -421,6 +447,14 @@ function createFakeTarget(opts: FakeOptions = {}): McpConformanceTarget {
         role: role ?? "participant",
         domain: domain ?? DOMAIN,
         ...(actsFor ? { onBehalfOf: actsFor } : {}),
+      });
+    },
+    async outsideAgent() {
+      return clientFor({
+        agentId: nextId("fake-outsider"),
+        tier: "read",
+        role: "participant",
+        domain: "outside-domain",
       });
     },
     ...(opts.spawned
@@ -569,6 +603,16 @@ describe("MCP conformance suite", () => {
     expect(r["spawned-agent-identity"]!.reason).toMatch(
       /work_item_transition_requested/,
     );
+  });
+
+  it("fails trace-hidden-from-outsider when a trace ignores domain access", async () => {
+    const r = byName(
+      await runMcpConformance(createFakeTarget({ traceIgnoresDomains: true }), {
+        only: ["trace-hidden-from-outsider"],
+      }),
+    );
+    expect(r["trace-hidden-from-outsider"]!.status).toBe("failed");
+    expect(r["trace-hidden-from-outsider"]!.reason).toMatch(/not_found/);
   });
 
   it("fails second-claim-lease-held when the server does not enforce leases", async () => {

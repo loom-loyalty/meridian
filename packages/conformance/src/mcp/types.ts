@@ -165,6 +165,12 @@ export interface McpConformanceTarget {
    * `no-human-gate-review` is skipped.
    */
   humanGateReviewCount?(): Promise<number>;
+  /**
+   * Mint a `read`-tier agent that is a member of no domain the suite's
+   * work items belong to (in particular, not of `domain`). Without it,
+   * `trace-hidden-from-outsider` is skipped.
+   */
+  outsideAgent?(): Promise<McpAgentClient>;
 }
 
 /**
@@ -178,7 +184,8 @@ export type McpConformanceCapability =
   | "spawnedAgent"
   | "taxonomyProposal"
   | "escalatedWorkItem"
-  | "humanGateReviewCount";
+  | "humanGateReviewCount"
+  | "outsideAgent";
 
 /**
  * One MCP conformance scenario. `run` throws on failure; it may resolve
