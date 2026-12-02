@@ -171,7 +171,7 @@ Systems connect: one calls another's API, publishes an event another consumes, w
 - **The interface is a node.** Which kinds exist is taxonomy data. The seed (§12) offers `interface`, with a `style` field (`api`, `event`, `stream`, `queue`, `file`) so that a REST endpoint, a Kafka topic, and a pub/sub subject are the same kind of thing with different contracts. An interface is owned by the domain of the system that provides it.
 - **Providers and consumers are relations.** The seed offers `provides` (a system to an interface) and `consumes` (a system to an interface), both set to propagate impact, so work that changes an interface's spec is inferred to affect every consumer's spec (§7.2).
 - **The shape is a contract.** The interface's spec carries one or more `contract` criteria in the format the style calls for: an OpenAPI or AsyncAPI document, a message schema, a consumer-driven contract.
-- **Security is a contract too.** An interface's spec SHOULD carry a **security contract**: criteria with `concern: "security"` that state, in checkable form, at least:
+- **Security is a contract too, and a required one.** An interface's spec MUST carry a **security contract**: criteria with `concern: "security"`. Which node types are interfaces is the tenant's to say, so the requirement is taxonomy data: a node type lists the concerns its specs must cover in `NodeType.requiredCriterionConcerns` (§5.5), and the seed's `interface` type lists `security`. The security contract SHOULD state, in checkable form, at least:
   - how a caller, publisher, or subscriber is authenticated;
   - who is authorized to do what (which consumers may call, publish, or subscribe, and with which scopes);
   - the classification of the data that crosses, and what MUST NOT cross;
@@ -181,7 +181,16 @@ Systems connect: one calls another's API, publishes an event another consumes, w
 - **Connecting is a gated change.** A new consumer SHOULD be recorded as a `consumes` link on the interface's spec, in the section holding the security contract, through a `relink` operation (§8.1), not as a bare relation. The interface's owners then approve who connects, with the security contract in front of them.
 - **Both sides are verified.** A provider's deployment and each consumer's deployment are checked against the interface's criteria, and each check is a `VerificationRun` naming the criterion (DELIVERY-SPEC.md §5). A trace from an interface node reaches the deployments of everything that provides or consumes it.
 
-An implementation's mechanical tier MAY refuse a proposal that leaves an interface's spec with no security criterion. This specification does not require it, because which node types are interfaces is the tenant's to say.
+### 5.5 Required concerns
+
+A node type MAY list concerns in `requiredCriterionConcerns`. A spec attached to a node of that type is **complete** when its head revision holds at least one criterion for each listed concern, and **incomplete** otherwise.
+
+- The mechanical tier (§8.2) MUST fail a spec change proposal whose resulting revision would be incomplete. The check is named `required_concerns`, and its detail names each missing concern.
+- A spec's first revision MAY be incomplete, because it is created outside a proposal (§5.2). The first proposal against it then has to make it complete. For an interface, that means nobody connects through the gated path (§5.4) before the security contract exists, because connecting is a proposal on the interface's spec.
+- Retiring the last criterion for a required concern fails the same check. Replace it instead.
+- `requiredCriterionConcerns` changes only through a taxonomy proposal (§3.5), which always takes the human gate. Adding a concern to a type makes existing specs of that type incomplete until their next accepted proposal. The proposal's dry run (§3.3) SHOULD report how many specs that is. Existing revisions are not changed and are not invalid.
+- Implementations SHOULD show incomplete specs to the stewards of the owning domain.
+- The requirement says a criterion exists, not that it is good. Whether a security contract is adequate is for the gates (§8.2) and for verification (DELIVERY-SPEC.md §5).
 
 ---
 
@@ -290,7 +299,7 @@ Proposals pass the graduated enforcement tiers from [`FEEDBACK-PROCESSING-SPEC.m
 - A proposal that only **adds** criteria, or only **tightens** or **rewords** them, follows the domain's configured gates.
 - A `ProposalGateConfig` MAY name `criterionConcerns`. It then applies to any proposal that adds, replaces, or retires a criterion with one of those concerns, in addition to whichever config otherwise matches: the tiers required are the union, and when it names `approvers`, the human gate for those criteria needs one of them. A domain uses this to send every change to a security criterion, including a new one, to a person.
 - A `replace_criterion` is loosening unless shown otherwise. The author's `effect` is a claim, not a finding. It is accepted as `tightens` or `rewords` only when the mechanical tier can prove it (for two `objective` criteria on the same `metric`, by comparing thresholds), or when an agent review with a `written` basis (not `decided`), by a reviewer other than the author and the proposal's contributors, confirms it. Otherwise the operation takes the human gate.
-- The mechanical tier also checks that every `add_criterion` targets a section that exists after the proposal's own operations, and that an `objective` kind carrying `objective` is well-formed.
+- The mechanical tier also checks that every `add_criterion` targets a section that exists after the proposal's own operations, that an `objective` kind carrying `objective` is well-formed, and that the resulting revision covers every concern the node's type requires (`required_concerns`, §5.5).
 - **Builders do not grade themselves.** While a work item with a `satisfy` impact naming a criterion is not yet `done`, a proposal that loosens or retires that criterion MUST NOT pass its human gate on the approval of the person the item's claim holder acts for (`onBehalfOf`), and the claim holder MUST NOT be among the agents whose review confirms a claimed `effect`.
 
 **Commentary.** A decision without its reason teaches nothing. A `ProposalReview` MAY carry the reviewer's overall `comment`, and `comments` (`ReviewComment`) anchored to a section, a criterion, or one of the proposal's operations.
@@ -404,28 +413,28 @@ Implementations SHOULD offer a starting taxonomy so tenants are not faced with a
 
 Allowed parents: "none" is an empty `allowedParentTypes` (always a root); "any" is omitted. Parents are optional unless marked _required_ (`parentRequired: true`).
 
-| Id                        | Category     | Allowed parents                          | `workItemType` | Notes                                                                        |
-| ------------------------- | ------------ | ---------------------------------------- | -------------- | ---------------------------------------------------------------------------- |
-| `business-domain`         | business     | none                                     |                | A business area; not the same as a Meridian `Domain`                         |
-| `capability`              | business     | `business-domain`, `capability`          |                | What the business can do, nestable                                           |
-| `business-function`       | business     | `capability`                             |                | An ongoing function that delivers a capability                               |
-| `business-process`        | business     | `business-function`, `capability`        |                | A sequence of activities with an outcome                                     |
-| `principle`               | architecture | any                                      |                | Enterprise architecture: guiding principle                                   |
-| `standard`                | architecture | any                                      |                | Enterprise architecture: adopted standard                                    |
-| `architecture-decision`   | architecture | any                                      |                | A recorded decision; field `view`: EA, SA, IA, or AA                         |
-| `solution`                | architecture | any                                      |                | Solution architecture: a solution realizing capabilities                     |
-| `information-entity`      | architecture | `information-entity`                     |                | Information architecture: a business object or data set                      |
-| `application`             | architecture | none                                     |                | Application architecture: a deployed application                             |
-| `application-component`   | architecture | `application` (_required_)               |                | Application architecture: a component or service                             |
-| `interface`               | architecture | `application`, `application-component`   |                | A boundary others connect to; field `style`: api, event, stream, queue, file |
-| `environment`             | architecture | none                                     |                | Where builds are deployed: production, staging, a region                     |
-| `infrastructure-resource` | architecture | `environment`, `infrastructure-resource` |                | A database, queue, runtime, or network the product runs on                   |
-| `program`                 | delivery     | none                                     | `initiative`   | Ladder rung 1                                                                |
-| `project`                 | delivery     | `program`, `initiative`                  | `initiative`   | Ladder rung 2                                                                |
-| `epic`                    | delivery     | `project`, `initiative`                  | `epic`         | Ladder rung 3                                                                |
-| `story`                   | delivery     | `epic` (_required_)                      | `story`        | Ladder rung 4                                                                |
-| `task`                    | delivery     | `story` (_required_)                     | `task`         | Ladder rung 5                                                                |
-| `initiative`              | delivery     | `program`                                | `initiative`   | Kept for compatibility; not on the default ladder                            |
+| Id                        | Category     | Allowed parents                          | `workItemType` | Notes                                                                                                                |
+| ------------------------- | ------------ | ---------------------------------------- | -------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `business-domain`         | business     | none                                     |                | A business area; not the same as a Meridian `Domain`                                                                 |
+| `capability`              | business     | `business-domain`, `capability`          |                | What the business can do, nestable                                                                                   |
+| `business-function`       | business     | `capability`                             |                | An ongoing function that delivers a capability                                                                       |
+| `business-process`        | business     | `business-function`, `capability`        |                | A sequence of activities with an outcome                                                                             |
+| `principle`               | architecture | any                                      |                | Enterprise architecture: guiding principle                                                                           |
+| `standard`                | architecture | any                                      |                | Enterprise architecture: adopted standard                                                                            |
+| `architecture-decision`   | architecture | any                                      |                | A recorded decision; field `view`: EA, SA, IA, or AA                                                                 |
+| `solution`                | architecture | any                                      |                | Solution architecture: a solution realizing capabilities                                                             |
+| `information-entity`      | architecture | `information-entity`                     |                | Information architecture: a business object or data set                                                              |
+| `application`             | architecture | none                                     |                | Application architecture: a deployed application                                                                     |
+| `application-component`   | architecture | `application` (_required_)               |                | Application architecture: a component or service                                                                     |
+| `interface`               | architecture | `application`, `application-component`   |                | A boundary others connect to; field `style`: api, event, stream, queue, file; requires a `security` criterion (§5.5) |
+| `environment`             | architecture | none                                     |                | Where builds are deployed: production, staging, a region                                                             |
+| `infrastructure-resource` | architecture | `environment`, `infrastructure-resource` |                | A database, queue, runtime, or network the product runs on                                                           |
+| `program`                 | delivery     | none                                     | `initiative`   | Ladder rung 1                                                                                                        |
+| `project`                 | delivery     | `program`, `initiative`                  | `initiative`   | Ladder rung 2                                                                                                        |
+| `epic`                    | delivery     | `project`, `initiative`                  | `epic`         | Ladder rung 3                                                                                                        |
+| `story`                   | delivery     | `epic` (_required_)                      | `story`        | Ladder rung 4                                                                                                        |
+| `task`                    | delivery     | `story` (_required_)                     | `task`         | Ladder rung 5                                                                                                        |
+| `initiative`              | delivery     | `program`                                | `initiative`   | Kept for compatibility; not on the default ladder                                                                    |
 
 `interface` exists so that connections between systems have a spec for their contract and their security contract (§5.4). `environment` and `infrastructure-resource` exist so deployments have something to point at (DELIVERY-SPEC.md §4) and so non-functional criteria (latency, cost, residency, recovery) have a spec to live in.
 
@@ -482,7 +491,7 @@ Earlier drafts left these open. Each is now settled in the section named:
 - **Retention of rejected and superseded proposals:** kept for the life of the knowledge base, unless policy or law requires deletion (§8.3).
 - **Where criteria live:** as `AcceptanceCriterion` objects beside sections, with their own stable ids, not as typed blocks inside section bodies (§5.3).
 - **Whether specs lead or follow work:** both; a domain MAY require spec-first with `Domain.specFirst` (§7.4).
-- **System interconnection:** an interface is a node with `provides` and `consumes` relations, a `contract` for its shape, and a security contract (criteria with `concern: "security"`) for who may connect and what may cross (§5.4).
+- **System interconnection:** an interface is a node with `provides` and `consumes` relations, a `contract` for its shape, and a required security contract (criteria with `concern: "security"`) for who may connect and what may cross (§5.4, §5.5).
 - **Gating a weakened criterion:** loosening or retiring always takes the human gate; adding and tightening follow the domain's configuration (§8.2).
 
 ---

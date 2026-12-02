@@ -18,6 +18,10 @@ A criterion can name its `concern` (`security`, `privacy`, `performance` and
 so on), and `ProposalGateConfig.criterionConcerns` lets a domain add gates for
 those criteria. KNOWLEDGE-SPEC.md §5.4 says how interfaces between systems
 are modelled, with a security contract on each.
+`NodeType.requiredCriterionConcerns` makes that contract required: a proposal
+that leaves a spec of such a type without a criterion for a listed concern
+fails mechanical checks (§5.5), and the seed's `interface` type lists
+`security`.
 `ProposalReview` gains `comment` and anchored `comments` (`ReviewComment`),
 so a reviewer's reasons are kept with the decision.
 `McpErrorReason` gains `spec_first_required` and `criteria_unverified`.

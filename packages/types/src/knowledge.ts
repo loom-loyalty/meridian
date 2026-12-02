@@ -222,6 +222,16 @@ export interface NodeType {
    * @experimental
    */
   domain?: DomainId;
+  /**
+   * Concerns that a spec attached to a node of this type must cover: its
+   * head revision holds at least one criterion for each. A proposal whose
+   * resulting revision would not is failed by the mechanical tier
+   * (KNOWLEDGE-SPEC.md §5.5). The seed's `interface` type lists
+   * `"security"`, which makes the security contract required (§5.4).
+   *
+   * @experimental
+   */
+  requiredCriterionConcerns?: CriterionConcern[];
   status: TaxonomyEntryStatus;
   /** Replacement type for a deprecated type, if any. */
   supersededBy?: NodeTypeId;
