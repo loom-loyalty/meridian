@@ -1,5 +1,13 @@
 # @loom-loyalty/meridian-runtime-cloudflare
 
+## 0.7.5
+
+### Patch Changes
+
+- Updated dependencies [8d1972c]
+  - @loom-loyalty/meridian-types@0.9.0
+  - @loom-loyalty/meridian-conformance@0.5.0
+
 ## 0.7.4
 
 ### Patch Changes

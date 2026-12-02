@@ -1,5 +1,13 @@
 # @meridian/example-hello-agent
 
+## 0.0.12
+
+### Patch Changes
+
+- Updated dependencies [8d1972c]
+  - @loom-loyalty/meridian-types@0.9.0
+  - @loom-loyalty/meridian-wire@0.2.11
+
 ## 0.0.11
 
 ### Patch Changes
