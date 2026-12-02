@@ -355,6 +355,7 @@ export type McpErrorReason =
   | "invalid_transition"
   | "spec_first_required"
   | "criteria_unverified"
+  | "criteria_committed"
   | "type_constraint"
   | "deprecated_type"
   | "idempotency_conflict";

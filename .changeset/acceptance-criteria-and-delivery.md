@@ -24,7 +24,8 @@ fails mechanical checks (§5.5), and the seed's `interface` type lists
 `security`.
 `ProposalReview` gains `comment` and anchored `comments` (`ReviewComment`),
 so a reviewer's reasons are kept with the decision.
-`McpErrorReason` gains `spec_first_required` and `criteria_unverified`.
+`McpErrorReason` gains `spec_first_required`, `criteria_unverified` and
+`criteria_committed`.
 Everything above is optional and experimental.
 
 The MCP catalogue gains one read tool, `meridian_get_trace`, which returns a

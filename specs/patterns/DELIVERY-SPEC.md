@@ -115,7 +115,8 @@ A `production` run that fails means a promise is broken on a live system. Implem
 
 A work item whose `specImpact` has entries with `intent: "satisfy"` (KNOWLEDGE-SPEC.md §7.4) has **declared criteria**. For such an item:
 
-- The item MUST NOT move to `done` until every declared criterion is `passing` for a build that lists the item in `workItemIds`, or for a deployment of such a build.
+- The item MUST NOT move to `done` until every declared criterion is `passing` for a build that contains the item, or for a deployment of such a build. A build **contains** an item when the item is in its `workItemIds` or in those of a build it follows through `previousBuildId` (§3). So when the build that introduced an item fails and a later build fixes it, the later build's passing runs count.
+- **Declared criteria are a commitment.** Once an item has entered `in_progress`, an implementation MUST refuse a change to its `specImpact` that removes a `satisfy` entry, or a criterion from one, unless a `verification` waiver on the item covers that criterion. Adding criteria stays allowed. Otherwise the party being checked could drop the check. Over the MCP binding the refusal is `invalid_argument` with reason `criteria_committed`.
 - When the item passed through `deploying`, the standing SHOULD be taken from a deployment, not from the build alone.
 - `validating` is the status in which an item waits for its runs. An implementation MAY move an item from `validating` to `done` itself when the last declared criterion turns `passing`, subject to the item's gates.
 - A transition to `done` that fails this rule is refused. Over the MCP binding it is a tool error with category `invalid_argument` and reason `criteria_unverified`, and `context` SHOULD list the criteria and their standing.

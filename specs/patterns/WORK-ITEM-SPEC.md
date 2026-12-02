@@ -165,7 +165,7 @@ For adopters of [`KNOWLEDGE-SPEC.md`](KNOWLEDGE-SPEC.md), progress and completio
 For adopters of acceptance criteria (KNOWLEDGE-SPEC.md §5.3) and delivery records ([`DELIVERY-SPEC.md`](DELIVERY-SPEC.md)), two rules bind the lifecycle. Both apply only where they are opted into, so the lifecycle above is unchanged for everyone else.
 
 - **Starting.** In a domain that sets `Domain.specFirst`, a covered item MUST NOT enter `in_progress` until it declares a `satisfy` impact on criteria that exist at a spec's head (KNOWLEDGE-SPEC.md §7.4).
-- **Finishing.** An item that declares a `satisfy` impact MUST NOT move to `done` until every criterion it names is passing for a build that contains the item, or a deployment of one (DELIVERY-SPEC.md §6). `validating` is where such an item waits for its verification runs.
+- **Finishing.** An item that declares a `satisfy` impact MUST NOT move to `done` until every criterion it names is passing for a build that contains the item, or a deployment of one (DELIVERY-SPEC.md §6). Once the item is `in_progress`, a criterion it declared can be dropped only with a steward's waiver. `validating` is where such an item waits for its verification runs.
 
 A steward MAY waive either rule for one item, with a reason. Waivers are recorded on the item in `criteriaWaivers` (`CriteriaWaiver`), by the runtime, from a human steward's decision. Agents never record them.
 
