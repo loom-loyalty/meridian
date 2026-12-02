@@ -37,6 +37,7 @@ export const MCP_READ_TOOLS = [
   "meridian_get_taxonomy",
   "meridian_get_domain",
   "meridian_get_proposal",
+  "meridian_get_trace",
 ] as const satisfies readonly McpReadToolName[];
 
 /**

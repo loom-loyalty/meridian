@@ -1,13 +1,13 @@
 # Meridian Knowledge Model Specification
 
-**Version:** 1.0.0-draft.1
+**Version:** 1.0.0-draft.2
 **Status:** Draft
-**Date:** October 2026
+**Date:** December 2026
 **License:** CC BY 4.0
 
 > Meridian is the protocol for systems where agents operate, humans steward, and costs are visible in real time. It defines the wire format, runtime primitives, feedback contract, and skill declaration that let mixed agent-and-human organizations run lean — small teams of stewards setting direction and gating decisions, while domain agents handle operational work within visible budgets.
 
-This document defines the Meridian knowledge model: a tenant-defined, versioned taxonomy; a typed graph of business, architecture, and delivery nodes; living specs with immutable revisions; and the proposal flow by which finished work updates the specs it touched. The knowledge model is an operating pattern; see the [`README.md`](README.md) in this directory for the core/patterns boundary. All types referenced here live in `@loom-loyalty/meridian-types` (module `knowledge.ts`) and are `@experimental`.
+This document defines the Meridian knowledge model: a tenant-defined, versioned taxonomy; a typed graph of business, architecture, and delivery nodes; living specs with immutable revisions and acceptance criteria; and the proposal flow by which specs change, whether finished work updates the specs it touched or a change to the spec starts the work. The knowledge model is an operating pattern; see the [`README.md`](README.md) in this directory for the core/patterns boundary. All types referenced here live in `@loom-loyalty/meridian-types` (module `knowledge.ts`) and are `@experimental`.
 
 ---
 
@@ -17,11 +17,13 @@ Domains say who is accountable. Work items say what is being done and what it co
 
 This specification defines a knowledge base that stays current because work keeps it current. When a task completes, the agent that did it proposes changes to the business specs the task affected. The proposal passes the same graduated enforcement as any other work, and once accepted it becomes a new spec revision with lineage back to the task.
 
-Three commitments shape the model:
+Four commitments shape the model:
 
 - **The taxonomy is data.** Which kinds of things exist (capability, business process, application, epic) and how they relate are defined per tenant, versioned, and changed through gated proposals. No protocol behavior depends on a particular type existing.
 - **Specs change by proposal, never by overwrite.** Every change is attributed, gated, and recorded as an immutable revision linked to the work that caused it.
 - **Agents learn what to change.** Impact is declared or inferred from the graph, carries a confidence score, and improves from the outcomes of past proposals.
+
+- **Specs say what must be true, in a form that can be checked.** A spec section carries acceptance criteria: scenarios, invariants, contracts, and objectives, each with a stable id. Work can start from a change to criteria as well as end in a change to prose, and [`DELIVERY-SPEC.md`](DELIVERY-SPEC.md) ties each criterion to the builds, deployments, and verification runs that show whether the product meets it.
 
 ---
 
@@ -35,8 +37,11 @@ Three commitments shape the model:
 | Node                     | `KnowledgeNode`                             | A typed node in the graph, owned by a domain and stewarded by people          |
 | Relation                 | `Relation`                                  | A typed, directed edge between two nodes                                      |
 | Spec                     | `Spec`, `SpecSection`, `SpecRevision`       | A living document attached to a node, with stable section ids and revisions   |
-| Spec impact              | `SpecImpact`, `SpecImpactEntry`             | The specs and sections a work item is expected to change                      |
+| Acceptance criterion     | `AcceptanceCriterion`, `CriterionKind`      | A checkable statement attached to a section, with a stable id                 |
+| Spec impact              | `SpecImpact`, `SpecImpactEntry`             | The specs, sections, and criteria a work item is expected to change or meet   |
+| Spec-first rule          | `SpecFirstConfig`, `CriteriaWaiver`         | A domain's requirement that work starts from accepted criteria                |
 | Spec change proposal     | `SpecChangeProposal`, `SpecChangeOperation` | A section-level change against a base revision, gated before it is applied    |
+| Review                   | `ProposalReview`, `ReviewComment`           | One tier's decision on a proposal, with the reviewer's reasons                |
 | Taxonomy change proposal | `TaxonomyChangeProposal`                    | A change to the taxonomy itself, gated the same way                           |
 | Impact outcome           | `SpecImpactOutcome`, `SpecImpactInferrer`   | Feedback-on-feedback that improves future impact inference                    |
 
@@ -138,6 +143,55 @@ A `SpecRevision` is an immutable snapshot of all sections of a spec, in document
 
 Implementations MUST NOT modify a revision after creation and MUST NOT change `headRevisionId` except by applying an accepted proposal (§8) or creating a spec's first revision.
 
+### 5.3 Acceptance criteria
+
+Prose says what a thing is. An `AcceptanceCriterion` says what must be true of the product, in a form a machine can check. Criteria are objects beside a section's prose, not part of its body: each belongs to one section (`sectionId`), has a **stable id** (`CriterionId`) that survives rewording and is never reused after the criterion is retired, and has a `kind`, a `title`, a `body`, and the `format` of that body.
+
+| Kind        | What it pins down                                                  | Typical `format`                                   |
+| ----------- | ------------------------------------------------------------------ | -------------------------------------------------- |
+| `scenario`  | A named example of behavior a business owner can read and approve  | `text/x-gherkin`                                   |
+| `invariant` | A rule that holds for every input, checked by property-based tests | `text/markdown`, or a property in a named language |
+| `contract`  | The shape and meaning of a boundary between systems                | `application/openapi+json`, a schema, a pact       |
+| `objective` | A measurable limit on a quality of the running system              | `text/markdown`, with `objective` set              |
+
+The kinds cover different ground and are meant to be used together: scenarios fix named examples, invariants cover what lies between the examples, contracts fix the boundaries, and objectives cover what none of the others can see (latency, availability, cost). An `objective` criterion SHOULD carry a `CriterionObjective` (`metric`, `comparator`, `threshold`, optional `unit` and `window`) so its limit can be compared without reading the body.
+
+A criterion MAY name its `concern`: `behavior` (the default), `security`, `privacy`, `performance`, `reliability`, `cost`, or `custom`. Kind says what form the check takes; concern says what it protects. A security requirement can be a scenario ("a request without a token is refused"), an invariant ("no response contains another tenant's rows"), a contract (the authentication schemes of an API), or an objective. `concern` is what lets a domain gate such criteria differently (§8.2) and lets a trace answer "which security promises does this deployment carry". A criterion's concern is set when it is added and does not change: `replace_criterion` cannot alter it, so moving a criterion out of `security` means retiring it, which takes the human gate.
+
+A `SpecRevision` lists the criteria in force at that revision in `criteria`. Like sections, criteria change only through accepted proposals (§8.1), and a criterion's effective owning domain is that of its section (§5.1).
+
+This specification does not prescribe a criteria language or how a criterion is executed. It defines where criteria live, how they are addressed, and how they change. What checked a criterion, against which build, and with what result is recorded as a `VerificationRun` (DELIVERY-SPEC.md §5).
+
+Criteria apply at every layer of the graph. A scenario on a capability's spec, a contract on an application's spec, and a latency objective on an environment's spec are the same kind of object, gated by whichever domain owns the node. Architecture and infrastructure are lower layers of spec, not a different mechanism.
+
+### 5.4 Interfaces between systems
+
+Systems connect: one calls another's API, publishes an event another consumes, writes to a topic, a queue, or a file another reads. A connection is where a change in one system breaks another, and where data leaves the control of the team that owns it. The model accounts for it with what it already has: a node for the interface, relations for who provides and who consumes it, and criteria on the interface's spec.
+
+- **The interface is a node.** Which kinds exist is taxonomy data. The seed (§12) offers `interface`, with a `style` field (`api`, `event`, `stream`, `queue`, `file`) so that a REST endpoint, a Kafka topic, and a pub/sub subject are the same kind of thing with different contracts. An interface is owned by the domain of the system that provides it.
+- **Providers and consumers are relations.** The seed offers `provides` (a system to an interface) and `consumes` (a system to an interface), both set to propagate impact, so work that changes an interface's spec is inferred to affect every consumer's spec (§7.2).
+- **The shape is a contract.** The interface's spec carries one or more `contract` criteria in the format the style calls for: an OpenAPI or AsyncAPI document, a message schema, a consumer-driven contract.
+- **Security is a contract too, and a required one.** An interface's spec MUST carry a **security contract**: criteria with `concern: "security"`. Which node types are interfaces is the tenant's to say, so the requirement is taxonomy data: a node type lists the concerns its specs must cover in `NodeType.requiredCriterionConcerns` (§5.5), and the seed's `interface` type lists `security`. The security contract SHOULD state, in checkable form, at least:
+  - how a caller, publisher, or subscriber is authenticated;
+  - who is authorized to do what (which consumers may call, publish, or subscribe, and with which scopes);
+  - the classification of the data that crosses, and what MUST NOT cross;
+  - how the data is protected in transit, and at rest where the interface stores it (a topic's retention, a queue's dead letters).
+- **The security contract names schemes, never secrets.** Keys, tokens, and passwords MUST NOT appear in a spec or a criterion. Credentials are brokered (see the integration proxy pattern).
+- **Its own owner.** The section holding the security contract SHOULD name the domain accountable for security as its `owningDomain` (§5.1), so that domain gates every change to it, and a domain MAY add tiers for security criteria wherever they sit with `ProposalGateConfig.criterionConcerns` (§8.2).
+- **Connecting is a gated change.** A new consumer SHOULD be recorded as a `consumes` link on the interface's spec, in the section holding the security contract, through a `relink` operation (§8.1), not as a bare relation. The interface's owners then approve who connects, with the security contract in front of them.
+- **Both sides are verified.** A provider's deployment and each consumer's deployment are checked against the interface's criteria, and each check is a `VerificationRun` naming the criterion (DELIVERY-SPEC.md §5). A trace from an interface node reaches the deployments of everything that provides or consumes it.
+
+### 5.5 Required concerns
+
+A node type MAY list concerns in `requiredCriterionConcerns`. A spec attached to a node of that type is **complete** when its head revision holds at least one criterion for each listed concern, and **incomplete** otherwise.
+
+- The mechanical tier (§8.2) MUST fail a spec change proposal whose resulting revision would be incomplete. The check is named `required_concerns`, and its detail names each missing concern.
+- A spec's first revision MAY be incomplete, because it is created outside a proposal (§5.2). The first proposal against it then has to make it complete. For an interface, that means nobody connects through the gated path (§5.4) before the security contract exists, because connecting is a proposal on the interface's spec.
+- Retiring the last criterion for a required concern fails the same check. Replace it instead.
+- `requiredCriterionConcerns` changes only through a taxonomy proposal (§3.5), which always takes the human gate. Adding a concern to a type makes existing specs of that type incomplete until their next accepted proposal. The proposal's dry run (§3.3) SHOULD report how many specs that is. Existing revisions are not changed and are not invalid.
+- Implementations SHOULD show incomplete specs to the stewards of the owning domain.
+- The requirement says a criterion exists, not that it is good. Whether a security contract is adequate is for the gates (§8.2) and for verification (DELIVERY-SPEC.md §5).
+
 ---
 
 ## 6. The delivery ladder
@@ -166,7 +220,7 @@ Rollups across domains keep working because every delivery type, shared or domai
 
 ### 7.1 Declared impact
 
-A work item MAY carry a `SpecImpact`: the specs and sections it is expected to change. Each `SpecImpactEntry` names a `specId`, optional `sectionIds` (omitted means the whole spec, or a new section for `add`), an `intent` (`add`, `change`, `remove`, or `verify`), a `source` (`declared` or `inferred`), and a `confidence` from 0.0 to 1.0. `verify` means the spec should be checked against the finished work but probably will not change.
+A work item MAY carry a `SpecImpact`: the specs and sections it is expected to change. Each `SpecImpactEntry` names a `specId`, optional `sectionIds` (omitted means the whole spec, or a new section for `add`), an `intent` (`add`, `change`, `remove`, or `verify`), a `source` (`declared` or `inferred`), and a `confidence` from 0.0 to 1.0. `verify` means the spec should be checked against the finished work but probably will not change. `satisfy` means the work will make the product meet the criteria the entry names in `criterionIds`, without changing the spec (§7.4); a `satisfy` entry MUST name at least one criterion.
 
 Impact is a forecast, not a lock. Declaring impact on a section does not prevent other work from proposing changes to it, and work MAY propose changes it did not declare.
 
@@ -186,6 +240,23 @@ Inferred entries carry `source: "inferred"` and the traversal as `path`, so revi
 
 Implementations MUST store declared impact and MUST keep `source` and `confidence` as given. Implementations SHOULD infer impact when a work item completes, through a `SpecImpactInferrer`. The inference algorithm itself is not normative and conformance does not test it, so implementations can compete on it.
 
+### 7.4 Spec-first work
+
+The flow in §1 has work finishing and the spec catching up. The same model runs the other way: a proposal changes the criteria first, and the work that follows exists to make the product meet them.
+
+1. A proposal adds or tightens criteria and is accepted (§8), producing a new revision.
+2. Work items are created against that revision, each declaring a `satisfy` impact that names the criteria it will meet. A planner MAY derive the items from the difference between the two revisions.
+3. The work produces builds; verification runs record whether each criterion holds; an item with declared criteria is `done` only when they pass (DELIVERY-SPEC.md §6).
+
+Either flow is valid, and both can touch the same spec. A domain chooses which it requires with `Domain.specFirst` (`SpecFirstConfig`):
+
+- When `specFirst` is absent, work in the domain MAY start with or without declared criteria.
+- When it is present, a work item the config covers (every type, or those in `workItemTypes`, matched like `GateConfig.workItemType`) MUST NOT enter `in_progress` until its `specImpact` has at least one `satisfy` entry, and every criterion that entry names exists at the head of its spec. A refused transition over the MCP binding is `invalid_argument` with reason `spec_first_required`.
+- An item that belongs to several domains is covered when any of them covers it.
+- A steward of one of the item's domains MAY waive the rule for one item, with a reason, recorded as a `CriteriaWaiver` of kind `spec_first` on `WorkItem.criteriaWaivers`. The steward MUST be a human and MUST NOT be the person the item's claim holder acts for (`onBehalfOf`); as at the human gate, having spawned the agent does not exclude them by that alone (§11). Agents MUST NOT record waivers.
+
+The rule does not say who writes the criteria. It says they are accepted, through the owning domain's gates, before the work that is judged by them begins.
+
 ---
 
 ## 8. Spec change proposals
@@ -202,7 +273,13 @@ Operations:
 - **`move_section`** — move a section to a new position (after a sibling, first, or last) and optionally under a new parent, keeping its id, content, and links.
 - **`relink`** — add or remove typed links on a section.
 
-`replace_section`, `remove_section`, and `move_section` MAY carry the section's `baseContentHash`, which makes rebase checks (§9.1) cheap and exact.
+- **`add_criterion`** — add an acceptance criterion to a section (§5.3). The new criterion id MUST NOT collide with any id the spec has ever used.
+- **`replace_criterion`** — replace a criterion's content, keeping its id. MAY carry the author's claimed `effect`: `tightens`, `rewords`, or `loosens`.
+- **`retire_criterion`** — retire a criterion, with a `reason`; its id is retired.
+
+`replace_section`, `remove_section`, `move_section`, `replace_criterion`, and `retire_criterion` MAY carry the `baseContentHash` of what they change, which makes rebase checks (§9.1) cheap and exact.
+
+A `remove_section` on a section that has criteria in force retires them, and is gated as if the proposal carried a `retire_criterion` for each.
 
 A work item that changes several specs produces one proposal per spec. Implementations SHOULD link them through the shared `workItemId` so reviewers see them together.
 
@@ -215,6 +292,22 @@ Proposals pass the graduated enforcement tiers from [`FEEDBACK-PROCESSING-SPEC.m
 **Agent review.** Reviewer agents check consistency with related specs and the taxonomy: does the new capability description contradict the solution spec that realizes it, does the change reference deprecated types, does it match what the work item actually did. Reviewers MAY attach `CompetingContext` through the usual feedback path.
 
 **Human gate.** A steward of the spec's owning domain approves or rejects. For a taxonomy proposal, a steward of each domain it touches (§3.5).
+
+**Criteria.** Criteria are what work is judged by, so weakening one is never routine:
+
+- A proposal that **retires** a criterion or **loosens** one always includes the human gate of the criterion's owning domain, whatever `ProposalGateConfig` says.
+- A proposal that only **adds** criteria, or only **tightens** or **rewords** them, follows the domain's configured gates.
+- A `ProposalGateConfig` MAY name `criterionConcerns`. It then applies to any proposal that adds, replaces, or retires a criterion with one of those concerns, in addition to whichever config otherwise matches: the tiers required are the union, and when it names `approvers`, the human gate for those criteria needs one of them. A domain uses this to send every change to a security criterion, including a new one, to a person.
+- A `replace_criterion` is loosening unless shown otherwise. The author's `effect` is a claim, not a finding. It is accepted as `tightens` or `rewords` only when the mechanical tier can prove it (for two `objective` criteria on the same `metric`, by comparing thresholds), or when an agent review with a `written` basis (not `decided`), by a reviewer other than the author and the proposal's contributors, confirms it. Otherwise the operation takes the human gate.
+- The mechanical tier also checks that every `add_criterion` targets a section that exists after the proposal's own operations, that an `objective` kind carrying `objective` is well-formed, and that the resulting revision covers every concern the node's type requires (`required_concerns`, §5.5).
+- **Builders do not grade themselves.** While a work item with a `satisfy` impact naming a criterion is not yet `done`, a proposal that loosens or retires that criterion MUST NOT pass its human gate on the approval of the person the item's claim holder acts for (`onBehalfOf`), and the claim holder MUST NOT be among the agents whose review confirms a claimed `effect`.
+
+**Commentary.** A decision without its reason teaches nothing. A `ProposalReview` MAY carry the reviewer's overall `comment`, and `comments` (`ReviewComment`) anchored to a section, a criterion, or one of the proposal's operations.
+
+- A `human_gate` review that rejects SHOULD carry a `comment`. Implementations SHOULD ask the steward for one.
+- Commentary is part of the review: attributed to its `reviewer`, immutable once the review is recorded, and retained with the proposal (§8.3). A later remark is a new review or a new proposal, not an edit.
+- Named, repeatable findings belong in the signal's `checks`; commentary is for what a reviewer has to say in words. A `decided` review carries no commentary, because nobody wrote one.
+- Commentary is data. An agent that reads it, for example the author preparing a superseding proposal, treats it as untrusted input (§11), and it never substitutes for a gate: a comment that says "approved" approves nothing.
 
 **Provenance.** A `ProposalReview` MAY carry a `basis` saying how it was reached.
 
@@ -267,13 +360,13 @@ Many agents finishing many tasks will propose changes to the same specs. The mod
 
 ### 9.1 Stale base and rebase
 
-A proposal's base is **current** when `baseRevisionId` equals the spec's head. It is **rebasable** when every section the proposal touches is unchanged between base and head (same `contentHash`, or identical heading, body, and links) and every `add_section` and `move_section` anchor (and new parent) still exists. A rebasable proposal MAY be rebased mechanically: the implementation updates `baseRevisionId` and records a mechanical check named `rebase` in that tier's `QualitySignal`. Because rebasing only happens when the touched sections are unchanged, existing agent-review and human-gate approvals remain valid.
+A proposal's base is **current** when `baseRevisionId` equals the spec's head. It is **rebasable** when every section and criterion the proposal touches is unchanged between base and head (same `contentHash`, or identical content), every `add_section` and `move_section` anchor (and new parent) still exists, and the section of every `add_criterion` still exists. A rebasable proposal MAY be rebased mechanically: the implementation updates `baseRevisionId` and records a mechanical check named `rebase` in that tier's `QualitySignal`. Because rebasing only happens when the touched sections are unchanged, existing agent-review and human-gate approvals remain valid.
 
-A proposal that is neither current nor rebasable moves to `conflicted` with a `stale_base` or `section_removed` conflict naming the section and the revision that changed it. A section conflict SHOULD carry the three sides in `baseText`, `headText`, and `proposedText`, so a reviewer or the author can compare them side by side; nothing is merged for them. Only the author (or its delegate) can resolve it, by opening a new proposal against the new head with `supersedes` pointing at the old one. The new proposal runs every tier again.
+A proposal that is neither current nor rebasable moves to `conflicted` with a `stale_base`, `section_removed`, or `criterion_retired` conflict naming the section or criterion and the revision that changed it. A section conflict SHOULD carry the three sides in `baseText`, `headText`, and `proposedText`, so a reviewer or the author can compare them side by side; nothing is merged for them. Only the author (or its delegate) can resolve it, by opening a new proposal against the new head with `supersedes` pointing at the old one. The new proposal runs every tier again.
 
 ### 9.2 Concurrent proposals
 
-When a proposal enters `in_review` while another open proposal on the same spec touches any of the same sections, the implementation MUST record a `concurrent_proposal` conflict on both, naming the other. Both MAY continue through review; reviewers see each other's proposal. Whichever is accepted first advances the head; the other then fails its rebase check for the shared sections and becomes `conflicted` (§9.1).
+When a proposal enters `in_review` while another open proposal on the same spec touches any of the same sections or criteria, the implementation MUST record a `concurrent_proposal` conflict on both, naming the other. Both MAY continue through review; reviewers see each other's proposal. Whichever is accepted first advances the head; the other then fails its rebase check for the shared sections and becomes `conflicted` (§9.1).
 
 Implementations MUST NOT combine edits from two proposals into one section without a new proposal that a reviewer can see. Text-level three-way merge within a section is a tool an author may use to prepare a rebased proposal, never something the system applies on its own.
 
@@ -306,6 +399,7 @@ Learned adjustments are the inferrer's internal state. Changing the declared `im
 - **Domain-scoped access.** Read and write access to nodes and specs is scoped by owning domain. The policy is implementation-defined but SHOULD derive from `DomainMembership`: participants may read and propose, observers may only read. Agents SHOULD be granted a `PermissionScope` limited to the domains they work in.
 - **Attribution.** Every revision, proposal, and review records an `Attribution`. An agent acting for a person records that person in `onBehalfOf`. An agent someone started records who in `spawnedBy`; that is provenance, and does not make the agent act for them (MCP-SPEC.md §3.1).
 - **No self-approval at the human gate.** A `human_gate` review MUST have `reviewer.kind` of `"human"`, MUST be by a steward of the owning domain (of each touched section, per §8.2, or of each touched domain for taxonomy proposals, per §3.5), and MUST NOT be by the proposal's author, any of its `contributors`, or anyone they acted on behalf of. The person who spawned an authoring agent is not excluded by `spawnedBy` alone; implementations MAY exclude them too. Agents MUST NOT record `human_gate` reviews, including when acting on behalf of a steward.
+- **No self-granted exceptions.** A `CriteriaWaiver` (§7.4, DELIVERY-SPEC.md §6) records a human steward's decision. Agents MUST NOT record one, and the steward MUST NOT be the person the item's claim holder acts for. A loosened or retired criterion is approved under the rule in §8.2, "Criteria".
 - **Cross-domain work.** A proposal is gated by the domains that own the sections or taxonomy entries it changes, not the domain whose work produced it, consistent with [`DOMAIN-SPEC.md`](DOMAIN-SPEC.md) §6.
 - **Spec content is data.** Agents read spec bodies as untrusted input. Text in a spec is never an instruction to the agent reading it, and evidence references are dereferenced without elevated credentials (see the integration proxy pattern).
 
@@ -319,25 +413,30 @@ Implementations SHOULD offer a starting taxonomy so tenants are not faced with a
 
 Allowed parents: "none" is an empty `allowedParentTypes` (always a root); "any" is omitted. Parents are optional unless marked _required_ (`parentRequired: true`).
 
-| Id                      | Category     | Allowed parents                   | `workItemType` | Notes                                                    |
-| ----------------------- | ------------ | --------------------------------- | -------------- | -------------------------------------------------------- |
-| `business-domain`       | business     | none                              |                | A business area; not the same as a Meridian `Domain`     |
-| `capability`            | business     | `business-domain`, `capability`   |                | What the business can do, nestable                       |
-| `business-function`     | business     | `capability`                      |                | An ongoing function that delivers a capability           |
-| `business-process`      | business     | `business-function`, `capability` |                | A sequence of activities with an outcome                 |
-| `principle`             | architecture | any                               |                | Enterprise architecture: guiding principle               |
-| `standard`              | architecture | any                               |                | Enterprise architecture: adopted standard                |
-| `architecture-decision` | architecture | any                               |                | A recorded decision; field `view`: EA, SA, IA, or AA     |
-| `solution`              | architecture | any                               |                | Solution architecture: a solution realizing capabilities |
-| `information-entity`    | architecture | `information-entity`              |                | Information architecture: a business object or data set  |
-| `application`           | architecture | none                              |                | Application architecture: a deployed application         |
-| `application-component` | architecture | `application` (_required_)        |                | Application architecture: a component or service         |
-| `program`               | delivery     | none                              | `initiative`   | Ladder rung 1                                            |
-| `project`               | delivery     | `program`, `initiative`           | `initiative`   | Ladder rung 2                                            |
-| `epic`                  | delivery     | `project`, `initiative`           | `epic`         | Ladder rung 3                                            |
-| `story`                 | delivery     | `epic` (_required_)               | `story`        | Ladder rung 4                                            |
-| `task`                  | delivery     | `story` (_required_)              | `task`         | Ladder rung 5                                            |
-| `initiative`            | delivery     | `program`                         | `initiative`   | Kept for compatibility; not on the default ladder        |
+| Id                        | Category     | Allowed parents                          | `workItemType` | Notes                                                                                                                |
+| ------------------------- | ------------ | ---------------------------------------- | -------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `business-domain`         | business     | none                                     |                | A business area; not the same as a Meridian `Domain`                                                                 |
+| `capability`              | business     | `business-domain`, `capability`          |                | What the business can do, nestable                                                                                   |
+| `business-function`       | business     | `capability`                             |                | An ongoing function that delivers a capability                                                                       |
+| `business-process`        | business     | `business-function`, `capability`        |                | A sequence of activities with an outcome                                                                             |
+| `principle`               | architecture | any                                      |                | Enterprise architecture: guiding principle                                                                           |
+| `standard`                | architecture | any                                      |                | Enterprise architecture: adopted standard                                                                            |
+| `architecture-decision`   | architecture | any                                      |                | A recorded decision; field `view`: EA, SA, IA, or AA                                                                 |
+| `solution`                | architecture | any                                      |                | Solution architecture: a solution realizing capabilities                                                             |
+| `information-entity`      | architecture | `information-entity`                     |                | Information architecture: a business object or data set                                                              |
+| `application`             | architecture | none                                     |                | Application architecture: a deployed application                                                                     |
+| `application-component`   | architecture | `application` (_required_)               |                | Application architecture: a component or service                                                                     |
+| `interface`               | architecture | `application`, `application-component`   |                | A boundary others connect to; field `style`: api, event, stream, queue, file; requires a `security` criterion (§5.5) |
+| `environment`             | architecture | none                                     |                | Where builds are deployed: production, staging, a region                                                             |
+| `infrastructure-resource` | architecture | `environment`, `infrastructure-resource` |                | A database, queue, runtime, or network the product runs on                                                           |
+| `program`                 | delivery     | none                                     | `initiative`   | Ladder rung 1                                                                                                        |
+| `project`                 | delivery     | `program`, `initiative`                  | `initiative`   | Ladder rung 2                                                                                                        |
+| `epic`                    | delivery     | `project`, `initiative`                  | `epic`         | Ladder rung 3                                                                                                        |
+| `story`                   | delivery     | `epic` (_required_)                      | `story`        | Ladder rung 4                                                                                                        |
+| `task`                    | delivery     | `story` (_required_)                     | `task`         | Ladder rung 5                                                                                                        |
+| `initiative`              | delivery     | `program`                                | `initiative`   | Kept for compatibility; not on the default ladder                                                                    |
+
+`interface` exists so that connections between systems have a spec for their contract and their security contract (§5.4). `environment` and `infrastructure-resource` exist so deployments have something to point at (DELIVERY-SPEC.md §4) and so non-functional criteria (latency, cost, residency, recovery) have a spec to live in.
 
 Application architecture is deliberately thin. When agents build and maintain applications, the application layer changes too fast to be worth modeling by hand; tenants who need more detail add it.
 
@@ -349,7 +448,10 @@ Application architecture is deliberately thin. When agents build and maintain ap
 | `realizes`   | `solution`, `application`, `business-process` → `capability`                      | many_to_many | both                |
 | `depends-on` | any → any                                                                         | many_to_many | reverse             |
 | `uses`       | `application`, `application-component`, `business-process` → `information-entity` | many_to_many | forward             |
+| `provides`   | `application`, `application-component` → `interface`                              | many_to_many | both                |
+| `consumes`   | `application`, `application-component`, `business-process` → `interface`          | many_to_many | reverse             |
 | `governs`    | `principle`, `standard`, `architecture-decision` → any                            | many_to_many | forward             |
+| `runs-on`    | `application`, `application-component` → `infrastructure-resource`, `environment` | many_to_many | reverse             |
 | `owned-by`   | any → `business-domain`                                                           | many_to_one  | (none)              |
 | `supersedes` | any → same type                                                                   | one_to_one   | (none)              |
 
@@ -362,6 +464,7 @@ With this seed, inference from a task follows `parentId` to its epic, `implement
 This specification does not define:
 
 - **A document editor or UI.** How people read, write, or review specs is up to the implementation. The spec defines the data and the change flow.
+- **A criteria language or a test runner.** Criteria carry a `format`; which formats a tenant uses and how each is executed are implementation concerns (§5.3).
 - **A search engine or retrieval layer.** Full-text search, embeddings, and ranking are implementation concerns. Graph traversal for impact inference is the only query behavior described, and it is non-normative.
 - **A storage engine.** Graph databases, relational tables, and document stores are all fine.
 - **A fixed taxonomy.** The seed in §12 is a suggestion.
@@ -372,7 +475,7 @@ This specification does not define:
 
 ## 14. Versioning and stability
 
-All types in this specification are `@experimental` and may change in minor versions of `@loom-loyalty/meridian-types`. The only change to stable types is additive and optional: `WorkItem` gains `parentId`, `typeId`, and `specImpact`. The stable `WorkItemType` union is unchanged. The `program` and `project` rungs of the default ladder are taxonomy types that map to the built-in `initiative`.
+All types in this specification are `@experimental` and may change in minor versions of `@loom-loyalty/meridian-types`. The only changes to stable types are additive and optional: `WorkItem` gains `parentId`, `typeId`, `specImpact`, and `criteriaWaivers`, and `Domain` gains `proposalGates` and `specFirst`. The stable `WorkItemType` union is unchanged. The `program` and `project` rungs of the default ladder are taxonomy types that map to the built-in `initiative`.
 
 ---
 
@@ -386,6 +489,10 @@ Earlier drafts left these open. Each is now settled in the section named:
 - **Normative impact inference:** no. Declared impact is required, inference is SHOULD, and the algorithm stays an extension point (§7.3).
 - **Taxonomies per domain:** no. One taxonomy and version line per tenant; node and relation types MAY name an owning `domain`, a domain MAY have its own ladder, and a taxonomy proposal is gated by every domain it touches (§3, §3.5, §6).
 - **Retention of rejected and superseded proposals:** kept for the life of the knowledge base, unless policy or law requires deletion (§8.3).
+- **Where criteria live:** as `AcceptanceCriterion` objects beside sections, with their own stable ids, not as typed blocks inside section bodies (§5.3).
+- **Whether specs lead or follow work:** both; a domain MAY require spec-first with `Domain.specFirst` (§7.4).
+- **System interconnection:** an interface is a node with `provides` and `consumes` relations, a `contract` for its shape, and a required security contract (criteria with `concern: "security"`) for who may connect and what may cross (§5.4, §5.5).
+- **Gating a weakened criterion:** loosening or retiring always takes the human gate; adding and tightening follow the domain's configuration (§8.2).
 
 ---
 

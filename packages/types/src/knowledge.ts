@@ -71,6 +71,26 @@ export type SpecId = string;
 export type SpecSectionId = string;
 
 /**
+ * One criterion, named with the spec it belongs to. A `CriterionId` is
+ * unique only within a spec, so a reference from outside one carries both.
+ *
+ * @experimental
+ */
+export interface CriterionRef {
+  specId: SpecId;
+  criterionId: CriterionId;
+}
+
+/**
+ * Stable identifier for an acceptance criterion within a spec. Survives
+ * rewording and revisions; never reused after the criterion is retired.
+ * See KNOWLEDGE-SPEC.md §5.3.
+ *
+ * @experimental
+ */
+export type CriterionId = string;
+
+/**
  * Identifier for an immutable spec revision.
  *
  * @experimental
@@ -213,6 +233,16 @@ export interface NodeType {
    * @experimental
    */
   domain?: DomainId;
+  /**
+   * Concerns that a spec attached to a node of this type must cover: its
+   * head revision holds at least one criterion for each. A proposal whose
+   * resulting revision would not is failed by the mechanical tier
+   * (KNOWLEDGE-SPEC.md §5.5). The seed's `interface` type lists
+   * `"security"`, which makes the security contract required (§5.4).
+   *
+   * @experimental
+   */
+  requiredCriterionConcerns?: CriterionConcern[];
   status: TaxonomyEntryStatus;
   /** Replacement type for a deprecated type, if any. */
   supersededBy?: NodeTypeId;
@@ -472,6 +502,91 @@ export interface SpecSection {
 }
 
 /**
+ * What an acceptance criterion pins down (KNOWLEDGE-SPEC.md §5.3).
+ *
+ * - `scenario`: a named example of behavior, such as a Gherkin scenario.
+ * - `invariant`: a rule that holds for every input, checked by
+ *   property-based or model-based tests.
+ * - `contract`: the shape and meaning of a boundary between systems, such
+ *   as an OpenAPI document or a consumer-driven contract.
+ * - `objective`: a measurable limit on a quality of the running system,
+ *   such as latency, availability, or cost.
+ *
+ * @experimental
+ */
+export type CriterionKind = "scenario" | "invariant" | "contract" | "objective";
+
+/**
+ * What a criterion protects, independent of its `kind`. A security
+ * requirement can be a scenario, an invariant, a contract, or an
+ * objective; `concern` is what lets a domain gate it, and a trace find
+ * it, as security. Absent means `behavior`. See KNOWLEDGE-SPEC.md §5.3.
+ *
+ * @experimental
+ */
+export type CriterionConcern =
+  | "behavior"
+  | "security"
+  | "privacy"
+  | "performance"
+  | "reliability"
+  | "cost"
+  | "custom";
+
+/**
+ * The measurable limit of an `objective` criterion, in a form a machine
+ * can compare. A measured value satisfies the objective when
+ * `value <comparator> threshold` holds.
+ *
+ * @experimental
+ */
+export interface CriterionObjective {
+  /** What is measured, e.g. `"http.server.duration.p95"`. */
+  metric: string;
+  comparator: "lt" | "lte" | "gt" | "gte" | "eq";
+  threshold: number;
+  /** Unit of `threshold`, e.g. `"ms"`, `"usd"`, `"percent"`. */
+  unit?: string;
+  /** Measurement window as an ISO 8601 duration, e.g. `"P30D"`. */
+  window?: string;
+}
+
+/**
+ * A checkable statement of what the product must do, attached to one spec
+ * section and addressed by a stable id. Criteria are objects beside the
+ * section's prose, not part of its body, so evidence can point at one
+ * criterion and a change to one criterion is visible as such. See
+ * KNOWLEDGE-SPEC.md §5.3.
+ *
+ * @experimental
+ */
+export interface AcceptanceCriterion {
+  id: CriterionId;
+  /** The section this criterion belongs to. Decides who gates changes to it. */
+  sectionId: SpecSectionId;
+  kind: CriterionKind;
+  /**
+   * What the criterion protects. Set when the criterion is added and
+   * never changed by a `replace_criterion`: moving a criterion to another
+   * concern means retiring it and adding a new one. Absent: `behavior`.
+   */
+  concern?: CriterionConcern;
+  /** Short name for people, e.g. `"Refund never exceeds the original charge"`. */
+  title: string;
+  /** The criterion itself, in `format`. */
+  body: string;
+  /**
+   * Media type of `body`, e.g. `"text/x-gherkin"`, `"text/markdown"`,
+   * `"application/openapi+json"`.
+   */
+  format: string;
+  /** For `objective` criteria: the limit in comparable form. */
+  objective?: CriterionObjective;
+  /** Hash of kind + title + body + format + objective; used for rebase checks and to tell which text a verification run checked. */
+  contentHash?: string;
+}
+
+/**
  * Why a revision exists. At least one of `workItemId` or `proposalId` is
  * present on every revision except a spec's first.
  *
@@ -495,6 +610,11 @@ export interface SpecRevision {
   parentRevisionId?: SpecRevisionId;
   /** Sections in document order. */
   sections: SpecSection[];
+  /**
+   * Acceptance criteria in force at this revision. A criterion retired
+   * by an earlier revision does not appear. Absent is the same as empty.
+   */
+  criteria?: AcceptanceCriterion[];
   author: Attribution;
   createdAt: Timestamp;
   cause: RevisionCause;
@@ -506,11 +626,18 @@ export interface SpecRevision {
 
 /**
  * What a work item expects to do to a spec. `verify` means the spec is
- * expected to be checked but probably not changed.
+ * expected to be checked but probably not changed. `satisfy` means the
+ * item will make the product meet the criteria named in `criterionIds`
+ * without changing the spec (KNOWLEDGE-SPEC.md §7.4).
  *
  * @experimental
  */
-export type SpecImpactIntent = "add" | "change" | "remove" | "verify";
+export type SpecImpactIntent =
+  | "add"
+  | "change"
+  | "remove"
+  | "verify"
+  | "satisfy";
 
 /**
  * One hop of the graph traversal that led to an inferred impact.
@@ -533,6 +660,11 @@ export interface SpecImpactEntry {
   specId: SpecId;
   /** Omitted: the whole spec, or a new section for `intent: "add"`. */
   sectionIds?: SpecSectionId[];
+  /**
+   * Criteria the entry is about. Required and non-empty for
+   * `intent: "satisfy"`; optional otherwise.
+   */
+  criterionIds?: CriterionId[];
   intent: SpecImpactIntent;
   /** `declared` by a human or agent, or `inferred` from the graph. */
   source: "declared" | "inferred";
@@ -645,7 +777,66 @@ export interface RelinkOperation {
 }
 
 /**
- * A section-level operation inside a `SpecChangeProposal`.
+ * Add an acceptance criterion to a section. `criterion.id` MUST NOT
+ * collide with any criterion id the spec has ever used.
+ *
+ * @experimental
+ */
+export interface AddCriterionOperation {
+  op: "add_criterion";
+  criterion: AcceptanceCriterion;
+}
+
+/**
+ * What a change to a criterion does to what the product must meet.
+ *
+ * - `tightens`: everything that satisfied the new text also satisfied the
+ *   old; the product must meet more.
+ * - `rewords`: the same things satisfy both; only the wording changed.
+ * - `loosens`: something can satisfy the new text that did not satisfy
+ *   the old; the product may meet less.
+ *
+ * @experimental
+ */
+export type CriterionChangeEffect = "tightens" | "rewords" | "loosens";
+
+/**
+ * Replace a criterion's content, keeping its id. A replacement is treated
+ * as loosening, and takes the human gate, unless it is shown to tighten
+ * or reword (KNOWLEDGE-SPEC.md §8.2, "Criteria").
+ *
+ * @experimental
+ */
+export interface ReplaceCriterionOperation {
+  op: "replace_criterion";
+  criterionId: CriterionId;
+  title?: string;
+  body: string;
+  format?: string;
+  objective?: CriterionObjective;
+  /** The author's claim about the change. Absent means `loosens`. */
+  effect?: CriterionChangeEffect;
+  /** `contentHash` of the criterion at the base revision. */
+  baseContentHash?: string;
+}
+
+/**
+ * Retire a criterion. Its id is retired, not reused. Always takes the
+ * human gate (KNOWLEDGE-SPEC.md §8.2, "Criteria").
+ *
+ * @experimental
+ */
+export interface RetireCriterionOperation {
+  op: "retire_criterion";
+  criterionId: CriterionId;
+  /** Why the product no longer has to meet it. */
+  reason: string;
+  baseContentHash?: string;
+}
+
+/**
+ * A section-level or criterion-level operation inside a
+ * `SpecChangeProposal`.
  *
  * @experimental
  */
@@ -654,7 +845,10 @@ export type SpecChangeOperation =
   | ReplaceSectionOperation
   | RemoveSectionOperation
   | MoveSectionOperation
-  | RelinkOperation;
+  | RelinkOperation
+  | AddCriterionOperation
+  | ReplaceCriterionOperation
+  | RetireCriterionOperation;
 
 /**
  * Supporting material for a proposal: a commit, a test run, a feedback
@@ -666,6 +860,24 @@ export interface ProposalEvidence {
   kind: "commit" | "test_result" | "feedback" | "document" | "custom";
   ref: string;
   summary?: string;
+}
+
+/**
+ * One remark a reviewer made on a proposal, anchored to what it is about
+ * when that is narrower than the whole proposal. Comments are the
+ * reviewer's words, kept with the review; a `QualityCheck` is a named
+ * finding. See KNOWLEDGE-SPEC.md §8.2 ("Commentary").
+ *
+ * @experimental
+ */
+export interface ReviewComment {
+  body: string;
+  /** The section the remark is about. */
+  sectionId?: SpecSectionId;
+  /** The criterion the remark is about. */
+  criterionId?: CriterionId;
+  /** Index into the proposal's `operations` of the operation it is about. */
+  operationIndex?: number;
 }
 
 /**
@@ -681,6 +893,10 @@ export interface ProposalReview {
   decidedAt: Timestamp;
   /** How the review was reached. Absent means `written`. */
   basis?: ReviewBasis;
+  /** The reviewer's overall reason for the decision, in their own words. */
+  comment?: string;
+  /** Remarks on particular sections, criteria, or operations. */
+  comments?: ReviewComment[];
 }
 
 /**
@@ -766,12 +982,62 @@ export interface ProposalGateConfig {
    * matching config with `nodeTypeIds` wins over one without.
    */
   nodeTypeIds?: NodeTypeId[];
+  /**
+   * Apply this config to proposals that add, replace, or retire criteria
+   * with one of these concerns, in addition to whatever other config
+   * matches: the tiers required are the union (KNOWLEDGE-SPEC.md §8.2).
+   */
+  criterionConcerns?: CriterionConcern[];
   /** Which enforcement tiers apply. */
   enforcement: EnforcementTier[];
   /** Reviewer agents for the `agent_review` tier. */
   reviewers?: AgentId[];
   /** Stewards who may approve at the `human_gate` tier. Defaults to all. */
   approvers?: string[];
+}
+
+/**
+ * A domain's requirement that work starts from the spec, held in
+ * `Domain.specFirst`. In a domain that sets it, a covered work item
+ * cannot enter `in_progress` until it declares a `satisfy` impact on
+ * criteria that exist at a spec's head, or a steward waives the rule for
+ * that item. See KNOWLEDGE-SPEC.md §7.4.
+ *
+ * @experimental
+ */
+export interface SpecFirstConfig {
+  /**
+   * Work item types the rule covers, matched against `typeId` or `type`
+   * like `GateConfig.workItemType`. Omitted: every type.
+   */
+  workItemTypes?: string[];
+}
+
+/**
+ * A steward's recorded exception for one work item to a rule about
+ * criteria. `waivedBy` MUST be a human steward of one of the item's
+ * domains and MUST NOT be the person the item's claim holder acts for.
+ * Agents never record waivers.
+ *
+ * - `spec_first`: the item may start without a `satisfy` impact
+ *   (KNOWLEDGE-SPEC.md §7.4).
+ * - `verification`: the item may reach `done` without a passing
+ *   verification run for the criteria in `criteria`
+ *   (DELIVERY-SPEC.md §6).
+ *
+ * @experimental
+ */
+export interface CriteriaWaiver {
+  kind: "spec_first" | "verification";
+  /**
+   * For `verification`: the criteria waived, each named with its spec
+   * because a `CriterionId` is unique only within one. Omitted: all the
+   * item declares.
+   */
+  criteria?: CriterionRef[];
+  reason: string;
+  waivedBy: Attribution;
+  waivedAt: Timestamp;
 }
 
 /**
@@ -785,9 +1051,12 @@ export interface ProposalConflict {
     | "stale_base"
     | "concurrent_proposal"
     | "section_removed"
+    | "criterion_retired"
     | "link_target_missing"
     | "taxonomy_violation";
   sectionId?: SpecSectionId;
+  /** For a conflict on a criterion: which one. */
+  criterionId?: CriterionId;
   conflictingProposalId?: ChangeProposalId;
   conflictingRevisionId?: SpecRevisionId;
   detail: string;

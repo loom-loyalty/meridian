@@ -1,8 +1,8 @@
 # Meridian Work Item Schema Specification
 
-**Version:** 1.0.0-draft.3
+**Version:** 1.0.0-draft.4
 **Status:** Draft
-**Date:** October 2026
+**Date:** December 2026
 **License:** CC BY 4.0
 
 > Meridian is the protocol for systems where agents operate, humans steward, and costs are visible in real time. It defines the wire format, runtime primitives, feedback contract, and skill declaration that let mixed agent-and-human organizations run lean — small teams of stewards setting direction and gating decisions, while domain agents handle operational work within visible budgets.
@@ -77,6 +77,7 @@ The following fields are optional and `@experimental`:
 - `specImpact` — the specs and sections this item is expected to change. See [`KNOWLEDGE-SPEC.md`](KNOWLEDGE-SPEC.md) §7.
 - `claim` — the agent working the item, under a lease (§8.1).
 - `links` — external evidence such as pull requests and CI runs (§8.2).
+- `criteriaWaivers` — steward exceptions to the spec-first rule or the verification rule for `done` (§7.1).
 
 ---
 
@@ -158,6 +159,17 @@ Not every work item passes through every status. A simple task may go directly f
 The `in_review` status triggers graduated enforcement: mechanical checks first, then agent review, then human gates (as defined in the Feedback Processing Spec).
 
 For adopters of [`KNOWLEDGE-SPEC.md`](KNOWLEDGE-SPEC.md), progress and completion also produce spec change proposals against the specs the item affected. Those proposals are gated separately, by the domain that owns each spec, and an accepted proposal records the work item as the cause of the new spec revision.
+
+### 7.1 Work judged by criteria (experimental)
+
+For adopters of acceptance criteria (KNOWLEDGE-SPEC.md §5.3) and delivery records ([`DELIVERY-SPEC.md`](DELIVERY-SPEC.md)), two rules bind the lifecycle. Both apply only where they are opted into, so the lifecycle above is unchanged for everyone else.
+
+- **Starting.** In a domain that sets `Domain.specFirst`, a covered item MUST NOT enter `in_progress` until it declares a `satisfy` impact on criteria that exist at a spec's head (KNOWLEDGE-SPEC.md §7.4).
+- **Finishing.** An item that declares a `satisfy` impact MUST NOT move to `done` until every criterion it names is passing for a build that contains the item, or a deployment of one (DELIVERY-SPEC.md §6). Once the item is `in_progress`, a criterion it declared can be dropped only with a steward's waiver. `validating` is where such an item waits for its verification runs.
+
+A steward MAY waive either rule for one item, with a reason. Waivers are recorded on the item in `criteriaWaivers` (`CriteriaWaiver`), by the runtime, from a human steward's decision. Agents never record them.
+
+Links (§8.2) remain evidence for reviewers. What counts toward `done` is a `VerificationRun` the runtime recorded from the system that ran the check, not a link an agent attached.
 
 ---
 

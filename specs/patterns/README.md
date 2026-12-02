@@ -2,7 +2,7 @@
 
 > Meridian is the protocol for systems where agents operate, humans steward, and costs are visible in real time. It defines the wire format, runtime primitives, feedback contract, and skill declaration that let mixed agent-and-human organizations run lean — small teams of stewards setting direction and gating decisions, while domain agents handle operational work within visible budgets.
 
-The documents in this directory define Meridian's opinionated operating patterns: how to organize agents and humans into domains, how to express the cost of work and the cost of NOT doing work, how to process the optional-tier feedback signals, how graduated enforcement surfaces human judgment where it matters, and how completed work keeps the business knowledge base current.
+The documents in this directory define Meridian's opinionated operating patterns: how to organize agents and humans into domains, how to express the cost of work and the cost of NOT doing work, how to process the optional-tier feedback signals, how graduated enforcement surfaces human judgment where it matters, how completed work keeps the business knowledge base current, and how acceptance criteria in that knowledge base are traced to the product that shipped.
 
 These patterns are **strongly recommended** for adopters who want Meridian's distinctive value: real-time cost attribution against actual work, domain stewardship over ad-hoc hierarchies, and compound learning from quality signals. Core conformance without patterns gives you transport + primitives; patterns are what differentiate Meridian from a generic MessagePack transport.
 
@@ -13,6 +13,7 @@ These patterns are **strongly recommended** for adopters who want Meridian's dis
 | [`FEEDBACK-PROCESSING-SPEC.md`](FEEDBACK-PROCESSING-SPEC.md) | Optional-tier feedback signals (quality, competing context, pattern recognition) + the five processing mechanisms                                                                               |
 | [`PRIORITY-ENGINE-SPEC.md`](PRIORITY-ENGINE-SPEC.md)         | Normative data contracts, escalation mechanism, and query protocol for priority engines. Reference formula in [`@loom-loyalty/meridian-priority-reference`](../../packages/priority-reference/) |
 | [`KNOWLEDGE-SPEC.md`](KNOWLEDGE-SPEC.md)                     | Knowledge model: tenant-defined taxonomy, knowledge graph, living specs with revisions, and gated spec change proposals produced by work (experimental)                                         |
+| [`DELIVERY-SPEC.md`](DELIVERY-SPEC.md)                       | Delivery records: builds, deployments, and verification runs that trace an acceptance criterion to the shipped product, and the rule that `done` means verified (experimental)                  |
 | [`MCP-SPEC.md`](MCP-SPEC.md)                                 | MCP tool binding for assistants and externally hosted agents: read and propose tiers, claims with leases, artifact links, and rules that keep approvals with humans (experimental)              |
 
 ## Where the core/patterns line sits

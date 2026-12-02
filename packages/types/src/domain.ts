@@ -4,7 +4,7 @@
  */
 
 import type { AgentId, DomainId, Timestamp } from "./primitives.js";
-import type { ProposalGateConfig } from "./knowledge.js";
+import type { ProposalGateConfig, SpecFirstConfig } from "./knowledge.js";
 import type { DomainPriorityConfig } from "./work-item.js";
 
 export interface Domain {
@@ -27,6 +27,13 @@ export interface Domain {
    * @experimental
    */
   proposalGates?: ProposalGateConfig[];
+  /**
+   * When present, covered work in this domain must start from accepted
+   * acceptance criteria. See specs/patterns/KNOWLEDGE-SPEC.md §7.4.
+   *
+   * @experimental
+   */
+  specFirst?: SpecFirstConfig;
 }
 
 export interface Steward {

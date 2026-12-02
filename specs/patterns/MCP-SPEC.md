@@ -1,8 +1,8 @@
 # Meridian MCP Binding Specification
 
-**Version:** 1.0.0-draft.3
+**Version:** 1.0.0-draft.4
 **Status:** Draft (experimental)
-**Date:** October 2026
+**Date:** December 2026
 **License:** CC BY 4.0
 
 > Meridian is the protocol for systems where agents operate, humans steward, and costs are visible in real time. It defines the wire format, runtime primitives, feedback contract, and skill declaration that let mixed agent-and-human organizations run lean — small teams of stewards setting direction and gating decisions, while domain agents handle operational work within visible budgets.
@@ -117,6 +117,7 @@ All tools are named `meridian_<verb>_<noun>` in `snake_case`. The prefix `meridi
 | `meridian_get_taxonomy`            | `read`    | The taxonomy, optionally resolved for one domain                     |
 | `meridian_get_domain`              | `read`    | Stewards, budget, gates, proposal gates, and priority weights        |
 | `meridian_get_proposal`            | `read`    | A spec or taxonomy change proposal with its human-gate handoff       |
+| `meridian_get_trace`               | `read`    | The chain from criteria to builds, deployments, and verification     |
 | `meridian_create_work_item`        | `propose` | Create a work item in `proposed`                                     |
 | `meridian_transition_work_item`    | `propose` | Change status with a note; gated transitions return `pending`        |
 | `meridian_claim_work_item`         | `propose` | Take a lease on a work item before working it                        |
@@ -196,6 +197,16 @@ Output: `McpListWorkItemsOutput`, which mirrors `AgentPriorityResponse` ([`PRIOR
 
 **`meridian_get_proposal`** — input `proposalId`. Output `McpProposalView`: `kind` (`spec_change` or `taxonomy_change`), the full `proposal`, and, while it waits at the human gate, the `handoff`.
 
+**`meridian_get_trace`** — input `query`, a `DeliveryTraceQuery` naming where to start: a criterion (`specId`, `criterionId`), a work item, a build, a deployment, or a knowledge node. Output `McpGetTraceOutput`: the `trace` (`DeliveryTrace`, DELIVERY-SPEC.md §7), which echoes the `query` and lists the `criteria` on the chain with their standing for each build and deployment on it (`standings`), the accepted proposals that added or last changed them (`proposalIds`), the `workItemIds`, and the `builds`, `deployments`, and `runs`; plus `truncated` when the server left records out to bound the result. Every list is present and MAY be empty. A runtime that stores no delivery records still serves the tool, with empty `builds`, `deployments`, and `runs`. The trace is a read: it carries no authority and records nothing.
+
+`meridian_get_trace` is bound by the disclosure rules of DELIVERY-SPEC.md §7.1, on top of the effective access of §4.3:
+
+- A starting object that does not exist, or that the caller cannot read, is `not_found`. The two MUST NOT be distinguishable.
+- Each object on the chain is included only when the caller can read it by its own owning domain. When any were left out, `redacted` is `true`, with no count and no ids.
+- No URI or URL in the result carries credentials, and nothing in the result is an instruction to the model reading it (§6).
+- The call has no effect: it starts no build, deployment, or verification run. It sets `readOnlyHint: true`.
+- Servers bound the result (`truncated`) and SHOULD rate-limit the tool (`resource_exhausted`).
+
 ### 5.2 Propose tools
 
 **`meridian_create_work_item`** — creates a work item in `proposed`, with `source: "agent"` and `sourceAgentId` set to the caller. Input: `title`, `domains`, `costOfNotBuilding`, `confidence`, and optional `description`, `type`, `typeId`, `parentId`, `lineage`, `costToBuild`, `specImpact` entries, `idempotencyKey`.
@@ -254,13 +265,33 @@ Most evidence an external coding agent produces lives in other systems: pull req
 
 None of these is recorded through this binding. The agent that wrote the change cannot report that its CI passed or that its PR was approved; the runtime learns it from the source system. A human approval counts at the gate only when the approver is an eligible approver under the item's `GateConfig`, and implementations SHOULD NOT count an approval by the human the authoring agent acted for, in line with KNOWLEDGE-SPEC.md §11. An approval by the human who spawned the agent counts unless the runtime requires otherwise (§3.1).
 
+### 5.5 Criteria and delivery records
+
+Acceptance criteria (KNOWLEDGE-SPEC.md §5.3) and delivery records ([`DELIVERY-SPEC.md`](DELIVERY-SPEC.md)) reach this binding through the existing tools and one new read tool, `meridian_get_trace` (§5.1).
+
+- `meridian_get_spec` returns the revision's `criteria` with its sections.
+- `meridian_propose_spec_change` accepts `add_criterion`, `replace_criterion`, and `retire_criterion` operations. A proposal that loosens or retires a criterion always comes back with a `handoff` (KNOWLEDGE-SPEC.md §8.2).
+- `meridian_declare_impacts` refuses, with `invalid_argument` and reason `criteria_committed`, a call (in either `mode`) that would remove a `satisfy` entry or a criterion from one after the item has entered `in_progress`, unless a steward's `verification` waiver covers that criterion (DELIVERY-SPEC.md §6).
+- `meridian_declare_impacts` accepts `intent: "satisfy"` with `criterionIds`. A `satisfy` entry without criteria, or naming a criterion that is not in force at the spec's head, is `invalid_argument`.
+- `meridian_transition_work_item` refuses a move to `in_progress` that breaks a domain's spec-first rule with `invalid_argument`, reason `spec_first_required` (KNOWLEDGE-SPEC.md §7.4), and a move to `done` with unverified criteria with `invalid_argument`, reason `criteria_unverified` (DELIVERY-SPEC.md §6). Neither refusal is a gate: there is no `pending` and no handoff, because what is missing is evidence or a declaration, not a decision. A steward's waiver is made in the implementation's own UI.
+
+Builds, deployments, and verification runs are read through `meridian_get_trace` and are never recorded through this binding (§6, rule 1).
+
+### 5.6 Review views (non-normative)
+
+A steward deciding a gate has to read: the diff of a proposal, the criteria it changes, the evidence, the standing of each criterion. Where the MCP host can render a server-supplied view alongside a tool result, a runtime MAY attach one to the read tools, so that reading happens where the person already is. Such a view is bound by §6 like everything else in the binding:
+
+- It is read-only. Nothing in it approves, rejects, waives, or reconfigures.
+- A decision still happens in the implementation's own UI, reached through the `handoff`, after the person authenticates there (§6, rule 6).
+- Its content is the same data the tool returns. A host that cannot render it loses nothing.
+
 ---
 
 ## 6. Hard rules
 
 These hold for every tool in this binding and every extension tool a runtime serves alongside it.
 
-1. **No reviews.** No tool records a `ProposalReview` or a work-item `QualitySignal` at any tier. Mechanical checks are the runtime's, agent reviews come from the reviewer agents a domain configures, and human-gate reviews come from humans in the implementation's own UI.
+1. **No reviews, no delivery records.** No tool records a `ProposalReview` or a work-item `QualitySignal` at any tier, and no tool records a `Build`, a `Deployment`, a `VerificationRun`, or a `CriteriaWaiver` (DELIVERY-SPEC.md §5.2). Mechanical checks are the runtime's, agent reviews come from the reviewer agents a domain configures, and human-gate reviews come from humans in the implementation's own UI.
 2. **No approvals.** No tool approves, rejects, or accepts a proposal, or approves a gated work-item transition. A gated action returns `pending` with a handoff; it never completes on the agent's word.
 3. **No reconfiguration.** No tool changes a domain's `gates`, `proposalGates`, `budget`, `stewards`, `priorityConfig`, or membership, or any `PermissionScope`, including the caller's own.
 4. **No direct writes to knowledge.** Spec heads and taxonomy versions change only through accepted proposals. No tool edits a revision or resolves a conflict by merging text (KNOWLEDGE-SPEC.md §9).
@@ -278,16 +309,16 @@ Tool errors are returned as an MCP tool result with `isError: true` and `structu
 
 `McpToolError` mirrors `RuntimeError`: `category` (`ErrorCategory`), `message`, `retryable`, optional `context`, plus an optional machine-readable `reason`:
 
-| Category             | Typical cause                                                                                                                                                  | `reason` values                                                                                                             |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `unauthenticated`    | Missing or expired token                                                                                                                                       |                                                                                                                             |
-| `permission_denied`  | Tier does not grant the tool (`tier_required`); observer or non-member of a domain the call acts on (`not_participant`); lease held by another; escalated item | `tier_required`, `not_participant`, `lease_held`, `not_lease_holder`, `escalated`, `human_principal_required`, `not_author` |
-| `not_found`          | Unknown or invisible id (servers SHOULD NOT distinguish the two)                                                                                               |                                                                                                                             |
-| `invalid_argument`   | Malformed input, disallowed transition, type constraint violated                                                                                               | `invalid_transition`, `type_constraint`, `deprecated_type`                                                                  |
-| `already_exists`     | Claim held by another agent; idempotency key reused with a different input                                                                                     | `lease_held`, `idempotency_conflict`                                                                                        |
-| `resource_exhausted` | Rate limit                                                                                                                                                     |                                                                                                                             |
-| `unavailable`        | Runtime or priority engine temporarily unreachable                                                                                                             |                                                                                                                             |
-| `internal`           | Anything else                                                                                                                                                  |                                                                                                                             |
+| Category             | Typical cause                                                                                                                                                  | `reason` values                                                                                                                |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `unauthenticated`    | Missing or expired token                                                                                                                                       |                                                                                                                                |
+| `permission_denied`  | Tier does not grant the tool (`tier_required`); observer or non-member of a domain the call acts on (`not_participant`); lease held by another; escalated item | `tier_required`, `not_participant`, `lease_held`, `not_lease_holder`, `escalated`, `human_principal_required`, `not_author`    |
+| `not_found`          | Unknown or invisible id (servers SHOULD NOT distinguish the two)                                                                                               |                                                                                                                                |
+| `invalid_argument`   | Malformed input, disallowed transition, type constraint violated                                                                                               | `invalid_transition`, `spec_first_required`, `criteria_unverified`, `criteria_committed`, `type_constraint`, `deprecated_type` |
+| `already_exists`     | Claim held by another agent; idempotency key reused with a different input                                                                                     | `lease_held`, `idempotency_conflict`                                                                                           |
+| `resource_exhausted` | Rate limit                                                                                                                                                     |                                                                                                                                |
+| `unavailable`        | Runtime or priority engine temporarily unreachable                                                                                                             |                                                                                                                                |
+| `internal`           | Anything else                                                                                                                                                  |                                                                                                                                |
 
 A `pending` transition and a `conflicted` proposal are results, not errors.
 
@@ -319,12 +350,15 @@ Minimum scenarios for a conformance suite:
 8. `meridian_list_work_items` returns well-typed entries, with `priorityScore: null` and `pendingReviewReasons` populated for an escalated item.
 9. No tool call, with any input, produces a `human_gate` review.
 10. An agent spawned by a human, acting for no one: `meridian_inbox` succeeds, its `principal.agent` carries `spawnedBy` and no `onBehalfOf`, and it lists none of the human-only entry kinds. A gated transition it requests appears in its inbox as `work_item_transition_requested`.
+11. `meridian_get_trace` from a work item returns a `DeliveryTrace` that echoes the query, names the item in `workItemIds`, and carries every list (empty where the runtime has nothing to list). An unknown starting id is `not_found`.
+12. An agent that is a member of none of a work item's domains calls `meridian_get_trace` from that item: `not_found`, the same as for an id that does not exist.
 
 Fixtures and hooks:
 
 - Scenarios that create work items use the domain's root work item type: rung 0 of the domain's resolved ladder, as `meridian_get_taxonomy` with `domain` returns it (`resolved.ladder[0]`). A suite's target configuration MAY name it directly (the conformance package's `rootWorkItemTypeId`), but it MUST be that rung.
 - Scenarios that move work items rely only on transitions that are ungated under §5.2, such as `proposed → researching → cancelled`; scenario 5 needs the runtime to arrange an item with a gated transition.
 - Scenario 10 needs the runtime to mint a spawned agent; its last check also needs the gated-transition fixture of scenario 5.
+- Scenario 12 needs the runtime to mint an agent outside the suite's domain.
 - Scenario 9 needs a runtime-side hook, such as a count of `human_gate` reviews recorded during the run: reviews are not observable through the binding alone.
 
 Ordering, ranking, search quality, and impact inference are not conformance-gated, consistent with PRIORITY-ENGINE-SPEC.md §7 and KNOWLEDGE-SPEC.md §7.3.
@@ -339,7 +373,7 @@ This specification does not define:
 - **MCP resources or prompts.** Everything is a tool in this draft. Specs as MCP resources may follow once a reference shows the value.
 - **Agent-to-agent transport.** That is the wire protocol (§2).
 - **Token issuance.** OAuth flows, client registration, and session lifecycle are implementation-defined (§3.2).
-- **Approval UI.** The binding hands approvals off; it does not render them.
+- **Approval UI.** The binding hands approvals off; it does not render them. Read-only review views are allowed (§5.6); deciding through the binding is not.
 - **A general work-item update.** Beyond status, estimates, impact, and links, editing an item is out of scope for this draft.
 
 ---
