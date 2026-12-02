@@ -121,7 +121,17 @@ export interface Build {
   artifacts: BuildArtifact[];
   /** The spec revisions this build was produced against. */
   specRevisions: SpecRevisionRef[];
-  /** Work items whose changes are in this build and were not in its predecessor. */
+  /**
+   * The build this one follows: the build `workItemIds` is counted
+   * against. Omitted for the first build of a product. The full set of
+   * work behind a build is its own `workItemIds` plus those of every build
+   * reached through this field (DELIVERY-SPEC.md §3).
+   */
+  previousBuildId?: BuildId;
+  /**
+   * Work items whose changes are in this build and were not in
+   * `previousBuildId`. With no `previousBuildId`, all the work in it.
+   */
   workItemIds: WorkItemId[];
   /**
    * Who wrote the changes in this build. For agents, `model` records
@@ -272,7 +282,21 @@ export type DeliveryTraceQuery =
   | { from: "node"; nodeId: KnowledgeNodeId };
 
 /**
- * One criterion on a trace, with where it stands.
+ * Where one criterion stands for one build or deployment on a trace.
+ *
+ * @experimental
+ */
+export interface TracedStanding {
+  /** The build or deployment `standing` is for. */
+  subject: VerificationSubject;
+  standing: CriterionStanding;
+  /** The run `standing` was derived from, if any. */
+  latestRunId?: VerificationRunId;
+}
+
+/**
+ * One criterion on a trace, with where it stands for each build and
+ * deployment on the trace.
  *
  * @experimental
  */
@@ -281,9 +305,12 @@ export interface TracedCriterion {
   /** The revision `criterion` is read from: the spec's head. */
   revisionId: SpecRevisionId;
   criterion: AcceptanceCriterion;
-  standing: CriterionStanding;
-  /** The run `standing` was derived from, if any. */
-  latestRunId?: VerificationRunId;
+  /**
+   * One entry per build and deployment on the trace that the caller can
+   * read, including those where the criterion is `unverified`. Empty when
+   * the trace reaches no build or deployment.
+   */
+  standings: TracedStanding[];
 }
 
 /**

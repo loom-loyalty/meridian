@@ -34,3 +34,7 @@ records answers with empty `builds`, `deployments` and `runs`. The conformance
 suite adds `trace-from-work-item` and `trace-hidden-from-outsider` (MCP-SPEC.md
 §9 scenarios 11 and 12); the second runs when the target provides
 `outsideAgent()`. DELIVERY-SPEC.md §7.1 sets what a trace may disclose.
+
+A build names the build it follows (`Build.previousBuildId`), a trace gives a
+criterion's standing per build and deployment (`TracedCriterion.standings`),
+and a partial waiver names criteria with their spec (`CriterionRef`).

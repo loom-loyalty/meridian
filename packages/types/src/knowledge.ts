@@ -71,6 +71,17 @@ export type SpecId = string;
 export type SpecSectionId = string;
 
 /**
+ * One criterion, named with the spec it belongs to. A `CriterionId` is
+ * unique only within a spec, so a reference from outside one carries both.
+ *
+ * @experimental
+ */
+export interface CriterionRef {
+  specId: SpecId;
+  criterionId: CriterionId;
+}
+
+/**
  * Stable identifier for an acceptance criterion within a spec. Survives
  * rewording and revisions; never reused after the criterion is retired.
  * See KNOWLEDGE-SPEC.md §5.3.
@@ -1011,15 +1022,19 @@ export interface SpecFirstConfig {
  * - `spec_first`: the item may start without a `satisfy` impact
  *   (KNOWLEDGE-SPEC.md §7.4).
  * - `verification`: the item may reach `done` without a passing
- *   verification run for the criteria in `criterionIds`
+ *   verification run for the criteria in `criteria`
  *   (DELIVERY-SPEC.md §6).
  *
  * @experimental
  */
 export interface CriteriaWaiver {
   kind: "spec_first" | "verification";
-  /** For `verification`: the criteria waived. Omitted: all the item declares. */
-  criterionIds?: CriterionId[];
+  /**
+   * For `verification`: the criteria waived, each named with its spec
+   * because a `CriterionId` is unique only within one. Omitted: all the
+   * item declares.
+   */
+  criteria?: CriterionRef[];
   reason: string;
   waivedBy: Attribution;
   waivedAt: Timestamp;
