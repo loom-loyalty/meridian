@@ -27,6 +27,14 @@ function unique(label: string): string {
   return `conformance ${label} #${counter} ${Date.now()}`;
 }
 
+/** Check that a result carrying conversation content is marked (§6). */
+function checkMarked(tool: string, out: { trust?: unknown }): void {
+  check(
+    out.trust === "untrusted",
+    `${tool}: trust must be "untrusted", got ${show(out.trust)}`,
+  );
+}
+
 function actingFor(
   target: McpConformanceTarget,
   human: string,
@@ -52,6 +60,7 @@ async function ask(
     recommendationReason: "conformance fixture",
     ...(addressees ? { addressees } : {}),
   });
+  checkMarked("ask_question", out);
   const q = out.question;
   check(
     isRecord(q) && typeof q.id === "string" && q.question === text,
@@ -79,6 +88,7 @@ async function startThread(
     title: unique("thread"),
     body,
   });
+  checkMarked("start_thread", out);
   check(
     isRecord(out.thread) && typeof out.thread.id === "string",
     `start_thread: output.thread missing: ${show(out)}`,
@@ -189,10 +199,7 @@ const questionAnswered: McpConformanceScenario = {
     const read = await callOk(asker, "meridian_get_question", {
       questionId: q.id,
     });
-    check(
-      read.trust === "untrusted",
-      `get_question: trust must be "untrusted", got ${show(read.trust)}`,
-    );
+    checkMarked("get_question", read);
     const { answers, status } = read.question;
     check(
       status === "answered" && answers.length === 2,
@@ -237,6 +244,7 @@ const threadByNumber: McpConformanceScenario = {
       body,
       replyTo: first.message.number,
     });
+    checkMarked("post_message", second);
     check(
       second.message.number > first.message.number,
       `post_message: numbers must increase, got ${first.message.number} then ${second.message.number}`,
@@ -260,10 +268,7 @@ const threadByNumber: McpConformanceScenario = {
         numbers[1] === second.message.number,
       `read_thread: expected both messages, oldest first, got ${show(numbers)}`,
     );
-    check(
-      read.trust === "untrusted",
-      `read_thread: trust must be "untrusted", got ${show(read.trust)}`,
-    );
+    checkMarked("read_thread", read);
 
     const raw = await a.callTool("meridian_read_thread", {
       threadId: first.thread.id,
@@ -360,6 +365,7 @@ const fileSharedAndRemoved: McpConformanceScenario = {
       shared.outcome === "posted",
       `share_file: a small inline file is posted by the call, got ${show(shared)}`,
     );
+    checkMarked("share_file", shared);
     const file = shared.message.files[0];
     check(
       file !== undefined && typeof file.id === "string",
@@ -374,10 +380,7 @@ const fileSharedAndRemoved: McpConformanceScenario = {
       got.content?.kind === "text" && got.content.text === data,
       `get_file: a text file comes back as text, got ${show(got.content)}`,
     );
-    check(
-      got.trust === "untrusted",
-      `get_file: trust must be "untrusted", got ${show(got.trust)}`,
-    );
+    checkMarked("get_file", got);
 
     const target_ = {
       kind: "message",
@@ -389,7 +392,10 @@ const fileSharedAndRemoved: McpConformanceScenario = {
       { target: target_ },
       { category: "permission_denied", reason: "not_author" },
     );
-    await callOk(author, "meridian_remove_content", { target: target_ });
+    const removed = await callOk(author, "meridian_remove_content", {
+      target: target_,
+    });
+    checkMarked("remove_content", removed);
     const after = await callOk(other, "meridian_read_thread", {
       message: shared.message.number,
       peek: true,

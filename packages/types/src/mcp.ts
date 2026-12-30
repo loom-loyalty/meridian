@@ -1290,6 +1290,8 @@ export interface McpPostMessageInput {
 export interface McpMessageOutput {
   thread: Thread;
   message: Message;
+  /** The message is conversation content (MCP-SPEC.md §6). */
+  trust: ContentTrust;
 }
 
 /**
@@ -1319,7 +1321,7 @@ export interface McpShareFileInput {
  * @experimental
  */
 export type McpShareFileOutput =
-  | { outcome: "posted"; message: Message }
+  | { outcome: "posted"; message: Message; trust: ContentTrust }
   | { outcome: "upload_required"; upload: FileUpload };
 
 /**
@@ -1342,6 +1344,8 @@ export interface McpRemoveContentInput {
  */
 export interface McpRemoveContentOutput {
   message: Message;
+  /** The message is conversation content (MCP-SPEC.md §6). */
+  trust: ContentTrust;
 }
 
 /**

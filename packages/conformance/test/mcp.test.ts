@@ -62,6 +62,8 @@ interface FakeOptions {
   overwriteAnswers?: boolean;
   /** Default false. True returns conversation text with no notice. */
   omitNotice?: boolean;
+  /** Default false. True leaves `trust` off results of posting and removing. */
+  omitWriteTrust?: boolean;
   /** Default false. True moves the read marker on `peek` too. */
   peekMarksRead?: boolean;
   /** Default false. True clears unread for every reader at once. */
@@ -179,6 +181,9 @@ function createFakeTarget(opts: FakeOptions = {}): McpConformanceTarget {
       content: [{ type: "text", text: notice + JSON.stringify(marked) }],
     };
   };
+  /** The result of posting or removing: marked too. */
+  const written = (out: Record<string, unknown>): McpCallResult =>
+    opts.omitWriteTrust ? ok(out) : untrusted(out);
 
   function post(
     me: FakeAgent,
@@ -291,7 +296,7 @@ function createFakeTarget(opts: FakeOptions = {}): McpConformanceTarget {
         t.firstMessage = seq + 1;
         threads.set(t.id, t);
         const message = post(me, t, args.body as string);
-        return ok({ thread: t, message });
+        return written({ thread: t, message });
       }
       case "meridian_post_message": {
         if (!thread) return err("not_found", "no such thread");
@@ -302,7 +307,7 @@ function createFakeTarget(opts: FakeOptions = {}): McpConformanceTarget {
           [],
           args.replyTo as number | undefined,
         );
-        return ok({ thread, message });
+        return written({ thread, message });
       }
       case "meridian_read_thread": {
         if (!thread) return err("not_found", "no such thread");
@@ -351,7 +356,7 @@ function createFakeTarget(opts: FakeOptions = {}): McpConformanceTarget {
         const message = post(me, thread, "", [file]);
         file.message = message.number;
         fileData.set(file.id, { message: message.number, data });
-        return ok({ outcome: "posted", message });
+        return written({ outcome: "posted", message });
       }
       case "meridian_get_file": {
         const stored = visible
@@ -384,7 +389,7 @@ function createFakeTarget(opts: FakeOptions = {}): McpConformanceTarget {
         message.body = "";
         message.removed = removed;
         for (const f of message.files) f.removed = removed;
-        return ok({ message });
+        return written({ message });
       }
       default:
         return undefined;
@@ -1012,6 +1017,11 @@ describe("MCP conformance suite", () => {
     ["question-answered", { anyoneAnswers: true }, /human_principal_required/],
     ["question-answered", { overwriteAnswers: true }, /both given ones stay/],
     ["thread-by-message-number", { omitNotice: true }, /fixed notice/],
+    [
+      "thread-by-message-number",
+      { omitWriteTrust: true },
+      /start_thread: trust/,
+    ],
     ["thread-unread-per-reader", { peekMarksRead: true }, /after peek/],
     ["thread-unread-per-reader", { sharedReadMarker: true }, /another reader/],
     ["file-shared-and-removed", { anyoneRemoves: true }, /not_author/],
