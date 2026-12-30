@@ -8,6 +8,8 @@
 import type {
   McpInboxThreadUnread,
   McpMessageOutput,
+  McpReadThreadInput,
+  McpReadThreadOutput,
   Question,
 } from "@loom-loyalty/meridian-types";
 import { callError, callOk, check, isRecord, show } from "./helpers.js";
@@ -91,6 +93,41 @@ async function startThread(
     `start_thread: message.author must be the caller, got ${show(out.message.author)}`,
   );
   return { ...out, body };
+}
+
+/**
+ * Read a thread to both ends. Servers may cap pages below `limit`
+ * (MCP-SPEC.md §8), so one page need not hold every message.
+ */
+async function readWhole(
+  agent: McpAgentClient,
+  input: McpReadThreadInput,
+): Promise<{
+  /** The page the call opened on. */
+  opened: McpReadThreadOutput;
+  messages: McpReadThreadOutput["messages"];
+}> {
+  const opened = await callOk(agent, "meridian_read_thread", input);
+  const messages = [...opened.messages];
+  let cursor = opened.previousCursor;
+  for (let i = 0; cursor !== undefined && i < 50; i++) {
+    const page = await callOk(agent, "meridian_read_thread", {
+      ...input,
+      cursor,
+    });
+    messages.unshift(...page.messages);
+    cursor = page.previousCursor;
+  }
+  cursor = opened.nextCursor;
+  for (let i = 0; cursor !== undefined && i < 50; i++) {
+    const page = await callOk(agent, "meridian_read_thread", {
+      ...input,
+      cursor,
+    });
+    messages.push(...page.messages);
+    cursor = page.nextCursor;
+  }
+  return { opened, messages };
 }
 
 /** The caller's `thread_unread` entries for one thread, over all pages. */
@@ -204,15 +241,19 @@ const threadByNumber: McpConformanceScenario = {
       second.message.number > first.message.number,
       `post_message: numbers must increase, got ${first.message.number} then ${second.message.number}`,
     );
-    const read = await callOk(a, "meridian_read_thread", {
+    const { opened: read, messages } = await readWhole(a, {
       message: second.message.number,
       peek: true,
     });
     check(
+      read.messages.some((m) => m.number === second.message.number),
+      `read_thread: the first page must show message ${second.message.number}, got ${show(read.messages.map((m) => m.number))}`,
+    );
+    check(
       read.thread.id === first.thread.id,
       `read_thread: message ${second.message.number} must open thread ${first.thread.id}, got ${show(read.thread)}`,
     );
-    const numbers = read.messages.map((m) => m.number);
+    const numbers = messages.map((m) => m.number);
     check(
       numbers.length === 2 &&
         numbers[0] === first.message.number &&
@@ -267,6 +308,9 @@ const unreadPerReader: McpConformanceScenario = {
       });
     }
 
+    await target.followThread?.(one, thread.id);
+    await target.followThread?.(two, thread.id);
+
     const expectCount = async (
       who: McpAgentClient,
       label: string,
@@ -286,12 +330,9 @@ const unreadPerReader: McpConformanceScenario = {
     };
 
     await expectCount(one, "before reading", 3);
-    await callOk(one, "meridian_read_thread", {
-      threadId: thread.id,
-      peek: true,
-    });
+    await readWhole(one, { threadId: thread.id, peek: true });
     await expectCount(one, "after peek", 3);
-    await callOk(one, "meridian_read_thread", { threadId: thread.id });
+    await readWhole(one, { threadId: thread.id });
     await expectCount(one, "after reading", 0);
     await expectCount(two, "another reader", 3);
   },
@@ -471,16 +512,11 @@ const hiddenAcrossTenants: McpConformanceScenario = {
       );
     }
 
-    // A number may exist in both tenants, so compare the thread, not the error.
-    const byNumber = await stranger.callTool("meridian_read_thread", {
-      message: thread.firstMessage,
-      peek: true,
-    });
-    const opened = byNumber.structuredContent?.thread;
-    check(
-      byNumber.isError === true ||
-        (isRecord(opened) && opened.id !== thread.id),
-      `read_thread: message ${thread.firstMessage} opened another tenant's thread`,
+    await callError(
+      stranger,
+      "meridian_read_thread",
+      { message: thread.firstMessage },
+      notFound,
     );
   },
 };

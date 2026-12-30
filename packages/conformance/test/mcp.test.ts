@@ -72,6 +72,8 @@ interface FakeOptions {
   answerOutOfDate?: boolean;
   /** Default false. True serves conversations across tenants. */
   leakTenants?: boolean;
+  /** Most messages per page of a thread. Default: all of them. */
+  threadPage?: number;
 }
 
 interface FakeAgent {
@@ -304,12 +306,31 @@ function createFakeTarget(opts: FakeOptions = {}): McpConformanceTarget {
       }
       case "meridian_read_thread": {
         if (!thread) return err("not_found", "no such thread");
+        const all = inThread(thread.id);
+        const size = opts.threadPage ?? all.length;
+        const start =
+          args.cursor !== undefined
+            ? Number(args.cursor)
+            : Math.max(
+                0,
+                all.findIndex((m) => m.number === args.message),
+              );
+        const page = all.slice(opts.threadPage ? start : 0).slice(0, size);
+        const end = opts.threadPage ? start + size : all.length;
         if (args.peek !== true || opts.peekMarksRead) {
-          markers.set(`${readerOf(me)}/${thread.id}`, thread.lastMessage);
+          const key = `${readerOf(me)}/${thread.id}`;
+          markers.set(
+            key,
+            Math.max(markers.get(key) ?? 0, page.at(-1)?.number ?? 0),
+          );
         }
         return untrusted({
           thread,
-          messages: inThread(thread.id),
+          messages: page,
+          ...(end < all.length ? { nextCursor: String(end) } : {}),
+          ...(opts.threadPage && start > 0
+            ? { previousCursor: String(Math.max(0, start - size)) }
+            : {}),
           unreadCount: unreadIn(me, thread.id).length,
         });
       }
@@ -1002,6 +1023,20 @@ describe("MCP conformance suite", () => {
     );
     expect(r[scenario]!.status).toBe("failed");
     expect(r[scenario]!.reason).toMatch(reason);
+  });
+
+  it("passes the thread scenarios on a server that pages one message at a time", async () => {
+    const results = await runMcpConformance(
+      createFakeTarget({ threadPage: 1 }),
+      {
+        only: [
+          "thread-by-message-number",
+          "thread-unread-per-reader",
+          "file-shared-and-removed",
+        ],
+      },
+    );
+    expect(results.filter((r) => r.status !== "passed")).toEqual([]);
   });
 
   it("honours only and skip", async () => {

@@ -401,7 +401,7 @@ Minimum scenarios for a conformance suite:
 15. One reader has one `thread_unread` entry for a thread with several new messages. Reading with `peek` leaves it; reading without clears it for that reader and no other.
 16. A small text file is shared and read back as text. Its author removes it: the message and its number stay, the content is gone. Another person's agent is refused with `permission_denied`, reason `not_author`.
 17. A question whose section changed after it was asked is answered: `invalid_argument`, reason `question_out_of_date`.
-18. An agent in another tenant opens a thread, a question, and a file by id: `not_found`, the same as for ones that do not exist. The thread's message number never opens it either.
+18. An agent in another, empty tenant opens a thread, a question, a file, and a message number: `not_found`, the same as for ones that do not exist.
 
 Fixtures and hooks:
 
@@ -409,7 +409,7 @@ Fixtures and hooks:
 - Scenarios that move work items rely only on transitions that are ungated under §5.2, such as `proposed → researching → cancelled`; scenario 5 needs the runtime to arrange an item with a gated transition.
 - Scenario 10 needs the runtime to mint a spawned agent; its last check also needs the gated-transition fixture of scenario 5.
 - Scenario 12 needs the runtime to mint an agent outside the suite's domain.
-- Scenarios 13, 15, and 16 need two people the runtime knows, for agents to act for. Scenario 17 needs the runtime to arrange an out-of-date question, and scenario 18 to mint an agent in another tenant.
+- Scenarios 13, 15, and 16 need two people the runtime knows, for agents to act for. Scenario 17 needs the runtime to arrange an out-of-date question, and scenario 18 to mint an agent in a tenant that holds no conversations. Scenario 15 needs the thread to count toward both readers' inboxes, which the runtime arranges when it lists only some threads.
 - Scenario 9 needs a runtime-side hook, such as a count of `human_gate` reviews recorded during the run: reviews are not observable through the binding alone.
 
 Ordering, ranking, search quality, and impact inference are not conformance-gated, consistent with PRIORITY-ENGINE-SPEC.md §7 and KNOWLEDGE-SPEC.md §7.3.
