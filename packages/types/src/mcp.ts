@@ -9,6 +9,23 @@
  * @experimental - all types in this module
  */
 
+import type {
+  ContentTrust,
+  FileUpload,
+  Message,
+  MessageNumber,
+  Question,
+  QuestionId,
+  QuestionOption,
+  QuestionResponse,
+  QuestionSubject,
+  SharedFile,
+  SharedFileContent,
+  SharedFileId,
+  Thread,
+  ThreadId,
+  ThreadSubject,
+} from "./conversation.js";
 import type { DeliveryTrace, DeliveryTraceQuery } from "./delivery.js";
 import type { ErrorCategory } from "./errors.js";
 import type {
@@ -30,6 +47,7 @@ import type {
   Attribution,
   ChangeProposalId,
   ChangeProposalStatus,
+  CriterionId,
   KnowledgeNodeId,
   NodeType,
   NodeTypeId,
@@ -97,7 +115,11 @@ export type McpReadToolName =
   | "meridian_get_taxonomy"
   | "meridian_get_domain"
   | "meridian_get_proposal"
-  | "meridian_get_trace";
+  | "meridian_get_trace"
+  | "meridian_get_question"
+  | "meridian_list_threads"
+  | "meridian_read_thread"
+  | "meridian_get_file";
 
 /**
  * Tools that require the `propose` tier.
@@ -115,7 +137,14 @@ export type McpProposeToolName =
   | "meridian_propose_spec_change"
   | "meridian_propose_taxonomy_change"
   | "meridian_withdraw_proposal"
-  | "meridian_emit_feedback";
+  | "meridian_emit_feedback"
+  | "meridian_ask_question"
+  | "meridian_answer_question"
+  | "meridian_withdraw_question"
+  | "meridian_start_thread"
+  | "meridian_post_message"
+  | "meridian_share_file"
+  | "meridian_remove_content";
 
 /**
  * Every tool name in the binding. The `meridian_` prefix is reserved for
@@ -358,7 +387,12 @@ export type McpErrorReason =
   | "criteria_committed"
   | "type_constraint"
   | "deprecated_type"
-  | "idempotency_conflict";
+  | "idempotency_conflict"
+  | "question_out_of_date"
+  | "question_locked"
+  | "question_withdrawn"
+  | "file_too_large"
+  | "storage_limit";
 
 // -----------------------------------------------------------------------
 // Read tools
@@ -457,6 +491,32 @@ export interface McpInboxTransitionRequested extends McpInboxEntryBase {
 }
 
 /**
+ * A question waiting for the calling human's answer. Not shown to an agent
+ * that acts for no human: it cannot answer (CONVERSATION-SPEC.md §3.3).
+ *
+ * @experimental
+ */
+export interface McpInboxQuestionWaiting extends McpInboxEntryBase {
+  kind: "question_waiting";
+  question: Question;
+  trust: ContentTrust;
+}
+
+/**
+ * A thread with messages the caller has not read. One entry per thread,
+ * however many messages arrived (CONVERSATION-SPEC.md §4.2).
+ *
+ * @experimental
+ */
+export interface McpInboxThreadUnread extends McpInboxEntryBase {
+  kind: "thread_unread";
+  thread: Thread;
+  unreadCount: number;
+  firstUnread: MessageNumber;
+  trust: ContentTrust;
+}
+
+/**
  * An entry in the caller's inbox: the calling human's when the agent acts
  * for one, otherwise the agent's own (MCP-SPEC.md §5.1).
  *
@@ -468,7 +528,9 @@ export type McpInboxEntry =
   | McpInboxBlockedWorkItem
   | McpInboxProposalConflicted
   | McpInboxBudgetAlert
-  | McpInboxTransitionRequested;
+  | McpInboxTransitionRequested
+  | McpInboxQuestionWaiting
+  | McpInboxThreadUnread;
 
 /**
  * Input of `meridian_inbox`.
@@ -771,6 +833,109 @@ export interface McpGetTraceOutput {
   redacted?: boolean;
 }
 
+/**
+ * Input of `meridian_get_question`.
+ *
+ * @experimental
+ */
+export interface McpGetQuestionInput {
+  questionId: QuestionId;
+}
+
+/**
+ * Output of every tool that returns one question.
+ *
+ * @experimental
+ */
+export interface McpQuestionOutput {
+  question: Question;
+  trust: ContentTrust;
+}
+
+/**
+ * Input of `meridian_list_threads`. Newest activity first.
+ *
+ * @experimental
+ */
+export interface McpListThreadsInput extends McpPageInput {
+  subject?: ThreadSubject;
+  domain?: DomainId;
+  /** Only threads the caller has not fully read. */
+  unread?: boolean;
+}
+
+/**
+ * A thread with the caller's unread count.
+ *
+ * @experimental
+ */
+export interface McpThreadEntry {
+  thread: Thread;
+  unreadCount: number;
+}
+
+/**
+ * Output of `meridian_list_threads`.
+ *
+ * @experimental
+ */
+export interface McpListThreadsOutput {
+  threads: McpThreadEntry[];
+  trust: ContentTrust;
+  nextCursor?: string;
+}
+
+/**
+ * Input of `meridian_read_thread`: a thread by its id, or by the number of
+ * any message in it. Exactly one of the two is required.
+ *
+ * @experimental
+ */
+export interface McpReadThreadInput extends McpPageInput {
+  threadId?: ThreadId;
+  /** Opens the thread that holds this message, on the page that shows it. */
+  message?: MessageNumber;
+  /** True to read without moving the caller's read marker. Default false. */
+  peek?: boolean;
+}
+
+/**
+ * Output of `meridian_read_thread`. Messages are oldest first.
+ *
+ * @experimental
+ */
+export interface McpReadThreadOutput {
+  thread: Thread;
+  messages: Message[];
+  /** The caller's unread count after this read. */
+  unreadCount: number;
+  trust: ContentTrust;
+  /** Later messages. */
+  nextCursor?: string;
+  /** Earlier messages, when the page does not start at the first one. */
+  previousCursor?: string;
+}
+
+/**
+ * Input of `meridian_get_file`.
+ *
+ * @experimental
+ */
+export interface McpGetFileInput {
+  fileId: SharedFileId;
+}
+
+/**
+ * Output of `meridian_get_file`. `content` is absent for a removed file.
+ *
+ * @experimental
+ */
+export interface McpGetFileOutput {
+  file: SharedFile;
+  content?: SharedFileContent;
+  trust: ContentTrust;
+}
+
 // -----------------------------------------------------------------------
 // Propose tools
 // -----------------------------------------------------------------------
@@ -1052,6 +1217,134 @@ export interface McpEmitFeedbackOutput {
 }
 
 /**
+ * Input of `meridian_ask_question`.
+ *
+ * @experimental
+ */
+export interface McpAskQuestionInput {
+  subject: QuestionSubject;
+  criterionIds?: CriterionId[];
+  question: string;
+  context?: string;
+  /** Two to four, with distinct ids. */
+  options: QuestionOption[];
+  /** One of the option ids. */
+  recommendedOptionId?: string;
+  recommendationReason?: string;
+  addressees?: string[];
+  idempotencyKey?: string;
+}
+
+/**
+ * Input of `meridian_answer_question`. Meant for a view the person clicks
+ * in, not for the model (MCP-SPEC.md §5.7).
+ *
+ * @experimental
+ */
+export interface McpAnswerQuestionInput {
+  questionId: QuestionId;
+  response: QuestionResponse;
+  idempotencyKey?: string;
+}
+
+/**
+ * Input of `meridian_withdraw_question`.
+ *
+ * @experimental
+ */
+export interface McpWithdrawQuestionInput {
+  questionId: QuestionId;
+}
+
+/**
+ * Input of `meridian_start_thread`.
+ *
+ * @experimental
+ */
+export interface McpStartThreadInput {
+  subject: ThreadSubject;
+  title: string;
+  /** The first message. */
+  body: string;
+  idempotencyKey?: string;
+}
+
+/**
+ * Input of `meridian_post_message`.
+ *
+ * @experimental
+ */
+export interface McpPostMessageInput {
+  threadId: ThreadId;
+  body: string;
+  /** A message in the same thread. */
+  replyTo?: MessageNumber;
+  idempotencyKey?: string;
+}
+
+/**
+ * Output of `meridian_start_thread` and `meridian_post_message`.
+ *
+ * @experimental
+ */
+export interface McpMessageOutput {
+  thread: Thread;
+  message: Message;
+}
+
+/**
+ * Input of `meridian_share_file`. With `content`, the file is posted by
+ * the call; without it, the call returns a one-time upload.
+ *
+ * @experimental
+ */
+export interface McpShareFileInput {
+  threadId: ThreadId;
+  name: string;
+  mediaType: string;
+  /** Required without `content`. */
+  sizeBytes?: number;
+  /** Small files only; servers cap it. */
+  content?: { encoding: "utf8" | "base64"; data: string };
+  /** Text of the message that carries the file. */
+  body?: string;
+  replyTo?: MessageNumber;
+  idempotencyKey?: string;
+}
+
+/**
+ * Output of `meridian_share_file`. `upload_required` means nothing is
+ * posted until the upload completes.
+ *
+ * @experimental
+ */
+export type McpShareFileOutput =
+  | { outcome: "posted"; message: Message }
+  | { outcome: "upload_required"; upload: FileUpload };
+
+/**
+ * Input of `meridian_remove_content`.
+ *
+ * @experimental
+ */
+export interface McpRemoveContentInput {
+  target:
+    | { kind: "message"; message: MessageNumber }
+    | { kind: "file"; fileId: SharedFileId };
+  reason?: string;
+}
+
+/**
+ * Output of `meridian_remove_content`: the message as it now stands. For a
+ * file, the message that carried it.
+ *
+ * @experimental
+ */
+export interface McpRemoveContentOutput {
+  message: Message;
+}
+
+/**
  * Output of the proposal-creating tools.
  *
  * @experimental
@@ -1091,6 +1384,17 @@ export interface McpToolInputs {
   meridian_propose_taxonomy_change: McpProposeTaxonomyChangeInput;
   meridian_withdraw_proposal: McpWithdrawProposalInput;
   meridian_emit_feedback: McpEmitFeedbackInput;
+  meridian_get_question: McpGetQuestionInput;
+  meridian_list_threads: McpListThreadsInput;
+  meridian_read_thread: McpReadThreadInput;
+  meridian_get_file: McpGetFileInput;
+  meridian_ask_question: McpAskQuestionInput;
+  meridian_answer_question: McpAnswerQuestionInput;
+  meridian_withdraw_question: McpWithdrawQuestionInput;
+  meridian_start_thread: McpStartThreadInput;
+  meridian_post_message: McpPostMessageInput;
+  meridian_share_file: McpShareFileInput;
+  meridian_remove_content: McpRemoveContentInput;
 }
 
 /**
@@ -1119,6 +1423,17 @@ export interface McpToolOutputs {
   meridian_propose_taxonomy_change: McpProposeOutput<TaxonomyChangeProposal>;
   meridian_withdraw_proposal: McpProposalView;
   meridian_emit_feedback: McpEmitFeedbackOutput;
+  meridian_get_question: McpQuestionOutput;
+  meridian_list_threads: McpListThreadsOutput;
+  meridian_read_thread: McpReadThreadOutput;
+  meridian_get_file: McpGetFileOutput;
+  meridian_ask_question: McpQuestionOutput;
+  meridian_answer_question: McpQuestionOutput;
+  meridian_withdraw_question: McpQuestionOutput;
+  meridian_start_thread: McpMessageOutput;
+  meridian_post_message: McpMessageOutput;
+  meridian_share_file: McpShareFileOutput;
+  meridian_remove_content: McpRemoveContentOutput;
 }
 
 /**

@@ -19,6 +19,7 @@ export * from "./types.js";
 export * from "./runner.js";
 export { mcpScenarios } from "./scenarios.js";
 export {
+  MCP_DESTRUCTIVE_TOOLS,
   MCP_ERROR_CATEGORIES,
   MCP_PROPOSE_TOOLS,
   MCP_READ_TOOLS,

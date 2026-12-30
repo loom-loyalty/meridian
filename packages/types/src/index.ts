@@ -16,5 +16,6 @@ export * from "./domain.js";
 export * from "./work-item.js";
 export * from "./knowledge.js";
 export * from "./delivery.js";
+export * from "./conversation.js";
 export * from "./runtime.js";
 export * from "./mcp.js";

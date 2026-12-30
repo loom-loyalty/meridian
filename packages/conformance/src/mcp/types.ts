@@ -171,6 +171,23 @@ export interface McpConformanceTarget {
    * `trace-hidden-from-outsider` is skipped.
    */
   outsideAgent?(): Promise<McpAgentClient>;
+  /**
+   * Two different human user ids that participate in `domain`, for agents
+   * minted with `actsFor`. Without it, the scenarios about answers, unread
+   * counts, and removal are skipped.
+   */
+  people?(): Promise<readonly [string, string]>;
+  /**
+   * Arrange an open question whose subject changed after it was asked, and
+   * return its id. `agent` acts for a human and may answer questions in
+   * `domain`. Without it, `question-out-of-date` is skipped.
+   */
+  outOfDateQuestion?(agent: McpAgentClient): Promise<string>;
+  /**
+   * Mint a `propose`-tier agent in another tenant, acting for a human there.
+   * Without it, `conversation-hidden-across-tenants` is skipped.
+   */
+  otherTenantAgent?(): Promise<McpAgentClient>;
 }
 
 /**
@@ -185,7 +202,10 @@ export type McpConformanceCapability =
   | "taxonomyProposal"
   | "escalatedWorkItem"
   | "humanGateReviewCount"
-  | "outsideAgent";
+  | "outsideAgent"
+  | "people"
+  | "outOfDateQuestion"
+  | "otherTenantAgent";
 
 /**
  * One MCP conformance scenario. `run` throws on failure; it may resolve

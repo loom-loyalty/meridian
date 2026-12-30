@@ -1,6 +1,6 @@
 # Meridian Knowledge Model Specification
 
-**Version:** 1.0.0-draft.2
+**Version:** 1.0.0-draft.3
 **Status:** Draft
 **Date:** December 2026
 **License:** CC BY 4.0
@@ -347,7 +347,7 @@ A proposal in `draft` MAY be edited by several people and agents at once, for ex
 
 - **Drafts are not specs.** Live edits change the draft only. The spec's head still moves only when a submitted proposal is accepted (§5.2), and the draft is converted to section-level `operations` against its `baseRevisionId` when it is submitted.
 - **Contributors.** Everyone other than the `author` who changed the draft's content is listed in `contributors`. The author is whoever submits it.
-- **Decisions.** Questions settled while drafting are recorded as `ProposalDecision`s with who decided them, separate from the prose. Reviewers at the `agent_review` tier SHOULD check that the operations agree with the recorded decisions. Decisions are retained with the proposal (§8.3).
+- **Decisions.** Questions settled while drafting are recorded as `ProposalDecision`s with who decided them, separate from the prose. Reviewers at the `agent_review` tier SHOULD check that the operations agree with the recorded decisions. Decisions are retained with the proposal (§8.3). A question asked as a `Question` ([`CONVERSATION-SPEC.md`](CONVERSATION-SPEC.md) §3) is recorded with its `questionId`. Answering one does not change the draft's content, so it does not make the person a contributor.
 - **Agents edit as themselves.** An agent's edits to a draft are attributed to the agent (with `onBehalfOf` when it acts for a person), so reviewers can see which parts an agent wrote.
 
 Taxonomy proposals MAY be drafted the same way.

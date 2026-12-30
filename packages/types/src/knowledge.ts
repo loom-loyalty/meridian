@@ -958,6 +958,11 @@ export interface ProposalDecision {
   decidedAt: Timestamp;
   /** Sections the decision shaped, when known. */
   sectionIds?: SpecSectionId[];
+  /**
+   * The `Question` this settles (a `QuestionId`), when it was asked as one
+   * (CONVERSATION-SPEC.md §3.4).
+   */
+  questionId?: string;
 }
 
 /**
