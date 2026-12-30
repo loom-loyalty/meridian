@@ -38,6 +38,10 @@ export const MCP_READ_TOOLS = [
   "meridian_get_domain",
   "meridian_get_proposal",
   "meridian_get_trace",
+  "meridian_get_question",
+  "meridian_list_threads",
+  "meridian_read_thread",
+  "meridian_get_file",
 ] as const satisfies readonly McpReadToolName[];
 
 /**
@@ -57,7 +61,25 @@ export const MCP_PROPOSE_TOOLS = [
   "meridian_propose_taxonomy_change",
   "meridian_withdraw_proposal",
   "meridian_emit_feedback",
+  "meridian_ask_question",
+  "meridian_answer_question",
+  "meridian_withdraw_question",
+  "meridian_start_thread",
+  "meridian_post_message",
+  "meridian_share_file",
+  "meridian_remove_content",
 ] as const satisfies readonly McpProposeToolName[];
+
+/**
+ * The propose tools whose effect is terminal, so they set
+ * `destructiveHint: true` (MCP-SPEC.md §5).
+ *
+ * @experimental
+ */
+export const MCP_DESTRUCTIVE_TOOLS: ReadonlySet<McpToolName> = new Set([
+  "meridian_withdraw_proposal",
+  "meridian_remove_content",
+]);
 
 // Compile-time exhaustiveness: the lists above cover every tool name.
 type _McpReadToolsExhaustive = AssertNever<

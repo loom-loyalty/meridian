@@ -14,6 +14,7 @@ These patterns are **strongly recommended** for adopters who want Meridian's dis
 | [`PRIORITY-ENGINE-SPEC.md`](PRIORITY-ENGINE-SPEC.md)         | Normative data contracts, escalation mechanism, and query protocol for priority engines. Reference formula in [`@loom-loyalty/meridian-priority-reference`](../../packages/priority-reference/) |
 | [`KNOWLEDGE-SPEC.md`](KNOWLEDGE-SPEC.md)                     | Knowledge model: tenant-defined taxonomy, knowledge graph, living specs with revisions, and gated spec change proposals produced by work (experimental)                                         |
 | [`DELIVERY-SPEC.md`](DELIVERY-SPEC.md)                       | Delivery records: builds, deployments, and verification runs that trace an acceptance criterion to the shipped product, and the rule that `done` means verified (experimental)                  |
+| [`CONVERSATION-SPEC.md`](CONVERSATION-SPEC.md)               | Conversation records: questions with options and a recommendation, threads with permanent message numbers, and shared files, kept beside the work they are about (experimental)                 |
 | [`MCP-SPEC.md`](MCP-SPEC.md)                                 | MCP tool binding for assistants and externally hosted agents: read and propose tiers, claims with leases, artifact links, and rules that keep approvals with humans (experimental)              |
 
 ## Where the core/patterns line sits

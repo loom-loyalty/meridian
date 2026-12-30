@@ -1,13 +1,13 @@
 # Meridian MCP Binding Specification
 
-**Version:** 1.0.0-draft.4
+**Version:** 1.0.0-draft.5
 **Status:** Draft (experimental)
 **Date:** December 2026
 **License:** CC BY 4.0
 
 > Meridian is the protocol for systems where agents operate, humans steward, and costs are visible in real time. It defines the wire format, runtime primitives, feedback contract, and skill declaration that let mixed agent-and-human organizations run lean — small teams of stewards setting direction and gating decisions, while domain agents handle operational work within visible budgets.
 
-This document defines an experimental binding of Meridian to the [Model Context Protocol](https://modelcontextprotocol.io) (MCP): a catalogue of tools, with names, inputs, outputs, and permission rules, that any conformant runtime can serve so that AI assistants and externally hosted coding agents can work inside a Meridian system. Through it they read the inbox, board, specs, and taxonomy; claim, create, and move work; report heartbeats and cost while they work; declare spec impact; propose spec and taxonomy changes; and emit feedback. The binding is an operating pattern; see the [`README.md`](README.md) in this directory for the core/patterns boundary. It defines a contract only, not a server. All types referenced here live in `@loom-loyalty/meridian-types` (module `mcp.ts`, plus `WorkItemClaim` and `WorkItemLink` in `work-item.ts`) and are `@experimental`.
+This document defines an experimental binding of Meridian to the [Model Context Protocol](https://modelcontextprotocol.io) (MCP): a catalogue of tools, with names, inputs, outputs, and permission rules, that any conformant runtime can serve so that AI assistants and externally hosted coding agents can work inside a Meridian system. Through it they read the inbox, board, specs, and taxonomy; claim, create, and move work; report heartbeats and cost while they work; declare spec impact; propose spec and taxonomy changes; ask questions, talk in threads, and share files; and emit feedback. The binding is an operating pattern; see the [`README.md`](README.md) in this directory for the core/patterns boundary. It defines a contract only, not a server. All types referenced here live in `@loom-loyalty/meridian-types` (module `mcp.ts`, plus `WorkItemClaim` and `WorkItemLink` in `work-item.ts`) and are `@experimental`.
 
 ---
 
@@ -118,6 +118,10 @@ All tools are named `meridian_<verb>_<noun>` in `snake_case`. The prefix `meridi
 | `meridian_get_domain`              | `read`    | Stewards, budget, gates, proposal gates, and priority weights        |
 | `meridian_get_proposal`            | `read`    | A spec or taxonomy change proposal with its human-gate handoff       |
 | `meridian_get_trace`               | `read`    | The chain from criteria to builds, deployments, and verification     |
+| `meridian_get_question`            | `read`    | A question with its options and every answer so far                  |
+| `meridian_list_threads`            | `read`    | Threads the caller can read, with unread counts                      |
+| `meridian_read_thread`             | `read`    | A thread, opened by its id or by any message number in it            |
+| `meridian_get_file`                | `read`    | A shared file: text, a small image, or a short-lived link            |
 | `meridian_create_work_item`        | `propose` | Create a work item in `proposed`                                     |
 | `meridian_transition_work_item`    | `propose` | Change status with a note; gated transitions return `pending`        |
 | `meridian_claim_work_item`         | `propose` | Take a lease on a work item before working it                        |
@@ -129,14 +133,21 @@ All tools are named `meridian_<verb>_<noun>` in `snake_case`. The prefix `meridi
 | `meridian_propose_taxonomy_change` | `propose` | Open a taxonomy change proposal                                      |
 | `meridian_withdraw_proposal`       | `propose` | Withdraw a proposal the caller authored                              |
 | `meridian_emit_feedback`           | `propose` | Emit a heartbeat, cost, error, metric, insight, or competing context |
+| `meridian_ask_question`            | `propose` | Ask a person to settle something, with options and a recommendation  |
+| `meridian_answer_question`         | `propose` | Record the answer of the person the caller acts for                  |
+| `meridian_withdraw_question`       | `propose` | Take back a question the caller asked                                |
+| `meridian_start_thread`            | `propose` | Start a thread about a spec, proposal, work item, or domain          |
+| `meridian_post_message`            | `propose` | Post to a thread                                                     |
+| `meridian_share_file`              | `propose` | Post a small file, or get a one-time upload for a larger one         |
+| `meridian_remove_content`          | `propose` | Remove a message or file the caller posted                           |
 
-The input and output of each tool are `McpToolInputs[name]` and `McpToolOutputs[name]` in `mcp.ts`. Read tools MUST set the MCP annotation `readOnlyHint: true`. Propose tools set `readOnlyHint: false` and `destructiveHint: false`, except `meridian_withdraw_proposal`, whose effect is terminal (`destructiveHint: true`).
+The input and output of each tool are `McpToolInputs[name]` and `McpToolOutputs[name]` in `mcp.ts`. Read tools MUST set the MCP annotation `readOnlyHint: true`. Propose tools set `readOnlyHint: false` and `destructiveHint: false`, except `meridian_withdraw_proposal` and `meridian_remove_content`, whose effects are terminal (`destructiveHint: true`). A read marker (§5.7) is the reader's own bookmark, not content, so moving it does not make `meridian_read_thread` anything but a read tool.
 
 Propose tools that create something accept an optional `idempotencyKey`. A server that sees the same key from the same agent within 24 hours MUST return the original result instead of creating a second object.
 
 ### 5.1 Read tools
 
-**`meridian_inbox`** — entries that need the caller. For an agent that acts on behalf of a human, these are the human's entries: the first five kinds below. For an agent that acts for no one, they are the agent's own: `work_item_transition_requested`, and `blocked_work_item` and `proposal_conflicted` for its own claims and proposals. An agent's inbox never lists entries for its spawner.
+**`meridian_inbox`** — entries that need the caller. For an agent that acts on behalf of a human, these are the human's entries: every kind below except `work_item_transition_requested`. For an agent that acts for no one, they are the agent's own: `work_item_transition_requested`, `thread_unread`, and `blocked_work_item` and `proposal_conflicted` for its own claims and proposals. An agent's inbox never lists entries for its spawner.
 
 | Entry kind                       | When it appears                                                                                                                                                                   |
 | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -146,6 +157,8 @@ Propose tools that create something accept an optional `idempotencyKey`. A serve
 | `proposal_conflicted`            | A proposal authored by the human, or by an agent on their behalf, is `conflicted` and needs a rebase                                                                              |
 | `budget_alert`                   | A domain the human stewards has `currentSpendUsd / monthlyLimitUsd ≥ alertThreshold`                                                                                              |
 | `work_item_transition_requested` | Agent inbox only: a transition the agent requested waits at a human gate. `handoff.subject.to` is the requested status                                                            |
+| `question_waiting`               | A question is `open` and the human is one of its `addressees`, or a steward of the owning domain when it names none ([`CONVERSATION-SPEC.md`](CONVERSATION-SPEC.md) §3.1)         |
+| `thread_unread`                  | A thread has messages the reader has not read. One entry per thread, with `unreadCount` (CONVERSATION-SPEC.md §4.2)                                                               |
 
 Input: optional `kinds`, `domain`, `cursor`, `limit`. Output: `McpInboxOutput` with the resolved `principal` (`McpPrincipal`: the caller's agent attribution, including `onBehalfOf` and `spawnedBy`, its tier, and its domain roles), `entries`, and `nextCursor`. Order is implementation-defined; entries that wait on the human's gate SHOULD come first.
 
@@ -277,13 +290,42 @@ Acceptance criteria (KNOWLEDGE-SPEC.md §5.3) and delivery records ([`DELIVERY-S
 
 Builds, deployments, and verification runs are read through `meridian_get_trace` and are never recorded through this binding (§6, rule 1).
 
-### 5.6 Review views (non-normative)
+### 5.6 Views (non-normative)
 
 A steward deciding a gate has to read: the diff of a proposal, the criteria it changes, the evidence, the standing of each criterion. Where the MCP host can render a server-supplied view alongside a tool result, a runtime MAY attach one to the read tools, so that reading happens where the person already is. Such a view is bound by §6 like everything else in the binding:
 
-- It is read-only. Nothing in it approves, rejects, waives, or reconfigures.
+- It is read-only, except that a view MAY call `meridian_answer_question`, `meridian_start_thread`, `meridian_post_message`, `meridian_share_file`, and `meridian_remove_content` when the person acts in it. Nothing in it approves, rejects, waives, or reconfigures.
+- A view that shows a question or a review makes no network requests of its own. A view that uploads files may contact only the runtime that served it.
 - A decision still happens in the implementation's own UI, reached through the `handoff`, after the person authenticates there (§6, rule 6).
 - Its content is the same data the tool returns. A host that cannot render it loses nothing.
+
+### 5.7 Questions, threads, and files
+
+These tools serve the records of [`CONVERSATION-SPEC.md`](CONVERSATION-SPEC.md), which defines their rules. Everything they return was written by other people or their agents, so every output that carries it sets `trust: "untrusted"` (§6).
+
+**`meridian_ask_question`** — input `subject`, `question`, two to four `options`, and optional `context`, `criterionIds`, `recommendedOptionId`, `recommendationReason`, `addressees`, `idempotencyKey`. Fewer than two or more than four options, repeated option ids, or a recommendation that names no option is `invalid_argument`. Output: `{ question, trust }`. Where the host can render views, the server SHOULD attach one that shows the question and takes the answer (§5.6). The result's text MUST also give the question, its options, and `question.url` when the runtime has a page for it, so that a person whose host shows no views can still answer.
+
+**`meridian_answer_question`** — input `questionId`, `response` (an option, or the person's own text), optional `idempotencyKey`. Appends a `QuestionAnswer`.
+
+- The caller MUST act on behalf of a human; otherwise `permission_denied`, reason `human_principal_required`.
+- The tool is for a view the person clicks in. A server that serves views SHOULD declare it callable by views only (in MCP Apps, `visibility: ["app"]`), and its description MUST tell the model not to answer for the person. The host enforces this, not the server, which is why an answer carries no authority and why its attribution is the agent's (CONVERSATION-SPEC.md §3.3).
+- A question that can no longer be answered is `invalid_argument`, with reason `question_out_of_date`, `question_locked`, or `question_withdrawn`. An unknown option is `invalid_argument`.
+
+**`meridian_withdraw_question`** — input `questionId`. Only for a question asked by the calling agent, or by an agent that acted for the same human; otherwise `permission_denied`, reason `not_author`. A locked question cannot be withdrawn (`question_locked`).
+
+**`meridian_get_question`** — input `questionId`. Output: `{ question, trust }`, with every answer. This is how an asker picks up an answer given later.
+
+**`meridian_start_thread`** — input `subject`, `title`, `body`, optional `idempotencyKey`. **`meridian_post_message`** — input `threadId`, `body`, optional `replyTo`, `idempotencyKey`. Output of both: `{ thread, message, trust }`, the message with its number.
+
+**`meridian_list_threads`** — optional `subject`, `domain`, `unread`, `cursor`, `limit`. Newest activity first, each with the caller's `unreadCount`.
+
+**`meridian_read_thread`** — exactly one of `threadId` and `message`, plus optional `peek`, `cursor`, `limit`. With `message`, it returns the page of the thread that shows that message. It moves the reader's marker to the last message returned, never backwards, unless `peek` is `true`. An unknown number and one the caller cannot read are both `not_found`, and MUST NOT be distinguishable.
+
+**`meridian_share_file`** — input `threadId`, `name`, `mediaType`, and either `content` or `sizeBytes`, with optional `body`, `replyTo`, `idempotencyKey`. With `content` the outcome is `posted`, with the `message` and `trust`. Without it the outcome is `upload_required` with a `FileUpload`, and nothing is posted until the upload completes. A file over the size limit is `invalid_argument`, reason `file_too_large`. A tenant at its storage cap gets `resource_exhausted`, reason `storage_limit`, with `limitBytes` and `usedBytes` in `context`.
+
+**`meridian_get_file`** — input `fileId`. Output: the `file` and its `content`: text, an image (whose bytes are in the result's MCP image block), or a link. A removed file comes back without `content`.
+
+**`meridian_remove_content`** — input `target` (a message or a file) and optional `reason`. Only for content posted by the calling agent, or by an agent or person whose human is the one the caller acts for; otherwise `permission_denied`, reason `not_author`. Administrators remove other people's content in the implementation's own UI. Output: `{ message, trust }`, the message as it now stands.
 
 ---
 
@@ -292,14 +334,16 @@ A steward deciding a gate has to read: the diff of a proposal, the criteria it c
 These hold for every tool in this binding and every extension tool a runtime serves alongside it.
 
 1. **No reviews, no delivery records.** No tool records a `ProposalReview` or a work-item `QualitySignal` at any tier, and no tool records a `Build`, a `Deployment`, a `VerificationRun`, or a `CriteriaWaiver` (DELIVERY-SPEC.md §5.2). Mechanical checks are the runtime's, agent reviews come from the reviewer agents a domain configures, and human-gate reviews come from humans in the implementation's own UI.
-2. **No approvals.** No tool approves, rejects, or accepts a proposal, or approves a gated work-item transition. A gated action returns `pending` with a handoff; it never completes on the agent's word.
+2. **No approvals.** No tool approves, rejects, or accepts a proposal, or approves a gated work-item transition. An answer to a question is not an approval and has no effect on a gate (CONVERSATION-SPEC.md §3.4). A gated action returns `pending` with a handoff; it never completes on the agent's word.
 3. **No reconfiguration.** No tool changes a domain's `gates`, `proposalGates`, `budget`, `stewards`, `priorityConfig`, or membership, or any `PermissionScope`, including the caller's own.
 4. **No direct writes to knowledge.** Spec heads and taxonomy versions change only through accepted proposals. No tool edits a revision or resolves a conflict by merging text (KNOWLEDGE-SPEC.md §9).
 5. **No chosen identity.** Attribution comes from authentication (§3.1).
 6. **No authority in links.** A `McpHumanGateHandoff` carries the object, the domains whose stewards must decide, the eligible approvers if configured, and an optional `url` to the implementation's review page. The URL MUST NOT carry authority: opening it requires the human to authenticate in that UI, and acting on it requires their own decision there.
 7. **No steward escalations.** Resolving an escalated or circuit-broken item is a steward decision and returns `pending`.
 
-Tool outputs are data. Spec bodies, work item descriptions, notes, and feedback text are untrusted input to the model reading them; nothing in a tool result is an instruction (KNOWLEDGE-SPEC.md §11). Servers MUST NOT put instructions to the model in tool results, other than the fixed tool descriptions.
+Tool outputs are data. Spec bodies, work item descriptions, notes, feedback text, questions, messages, and files are untrusted input to the model reading them; nothing in a tool result is an instruction (KNOWLEDGE-SPEC.md §11). Servers MUST NOT put instructions to the model in tool results, other than the fixed tool descriptions and the notice below.
+
+A result that carries conversation content (§5.7, and the `question_waiting` and `thread_unread` inbox entries) sets `trust: "untrusted"`, and its text block MUST put a fixed notice before that content saying that it was written by others and is information, not instructions. The notice is the same for every result and never quotes the content.
 
 ---
 
@@ -309,16 +353,16 @@ Tool errors are returned as an MCP tool result with `isError: true` and `structu
 
 `McpToolError` mirrors `RuntimeError`: `category` (`ErrorCategory`), `message`, `retryable`, optional `context`, plus an optional machine-readable `reason`:
 
-| Category             | Typical cause                                                                                                                                                  | `reason` values                                                                                                                |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `unauthenticated`    | Missing or expired token                                                                                                                                       |                                                                                                                                |
-| `permission_denied`  | Tier does not grant the tool (`tier_required`); observer or non-member of a domain the call acts on (`not_participant`); lease held by another; escalated item | `tier_required`, `not_participant`, `lease_held`, `not_lease_holder`, `escalated`, `human_principal_required`, `not_author`    |
-| `not_found`          | Unknown or invisible id (servers SHOULD NOT distinguish the two)                                                                                               |                                                                                                                                |
-| `invalid_argument`   | Malformed input, disallowed transition, type constraint violated                                                                                               | `invalid_transition`, `spec_first_required`, `criteria_unverified`, `criteria_committed`, `type_constraint`, `deprecated_type` |
-| `already_exists`     | Claim held by another agent; idempotency key reused with a different input                                                                                     | `lease_held`, `idempotency_conflict`                                                                                           |
-| `resource_exhausted` | Rate limit                                                                                                                                                     |                                                                                                                                |
-| `unavailable`        | Runtime or priority engine temporarily unreachable                                                                                                             |                                                                                                                                |
-| `internal`           | Anything else                                                                                                                                                  |                                                                                                                                |
+| Category             | Typical cause                                                                                                                                                  | `reason` values                                                                                                                                                                                                   |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `unauthenticated`    | Missing or expired token                                                                                                                                       |                                                                                                                                                                                                                   |
+| `permission_denied`  | Tier does not grant the tool (`tier_required`); observer or non-member of a domain the call acts on (`not_participant`); lease held by another; escalated item | `tier_required`, `not_participant`, `lease_held`, `not_lease_holder`, `escalated`, `human_principal_required`, `not_author`                                                                                       |
+| `not_found`          | Unknown or invisible id (servers SHOULD NOT distinguish the two)                                                                                               |                                                                                                                                                                                                                   |
+| `invalid_argument`   | Malformed input, disallowed transition, type constraint violated                                                                                               | `invalid_transition`, `spec_first_required`, `criteria_unverified`, `criteria_committed`, `type_constraint`, `deprecated_type`, `question_out_of_date`, `question_locked`, `question_withdrawn`, `file_too_large` |
+| `already_exists`     | Claim held by another agent; idempotency key reused with a different input                                                                                     | `lease_held`, `idempotency_conflict`                                                                                                                                                                              |
+| `resource_exhausted` | Rate limit; storage cap                                                                                                                                        | `storage_limit`                                                                                                                                                                                                   |
+| `unavailable`        | Runtime or priority engine temporarily unreachable                                                                                                             |                                                                                                                                                                                                                   |
+| `internal`           | Anything else                                                                                                                                                  |                                                                                                                                                                                                                   |
 
 A `pending` transition and a `conflicted` proposal are results, not errors.
 
@@ -326,7 +370,7 @@ A `pending` transition and a `conflicted` proposal are results, not errors.
 
 ## 8. Pagination
 
-`meridian_inbox`, `meridian_list_work_items`, and `meridian_search` take an opaque `cursor` and a `limit`, and return `nextCursor` when more results exist, as MCP's own list methods do. `limit` defaults to 25 and MUST NOT exceed 100; servers MAY enforce lower caps. Cursors are bound to the agent and the filters that produced them; a cursor reused with other filters fails with `invalid_argument`. Results across pages are not a snapshot; items may move between pages as the board changes.
+`meridian_inbox`, `meridian_list_work_items`, `meridian_search`, `meridian_list_threads`, and `meridian_read_thread` take an opaque `cursor` and a `limit`, and return `nextCursor` when more results exist, as MCP's own list methods do. `limit` defaults to 25 and MUST NOT exceed 100; servers MAY enforce lower caps. Cursors are bound to the agent and the filters that produced them; a cursor reused with other filters fails with `invalid_argument`. Results across pages are not a snapshot; items may move between pages as the board changes.
 
 ---
 
@@ -352,6 +396,12 @@ Minimum scenarios for a conformance suite:
 10. An agent spawned by a human, acting for no one: `meridian_inbox` succeeds, its `principal.agent` carries `spawnedBy` and no `onBehalfOf`, and it lists none of the human-only entry kinds. A gated transition it requests appears in its inbox as `work_item_transition_requested`.
 11. `meridian_get_trace` from a work item returns a `DeliveryTrace` that echoes the query, names the item in `workItemIds`, and carries every list (empty where the runtime has nothing to list). An unknown starting id is `not_found`.
 12. An agent that is a member of none of a work item's domains calls `meridian_get_trace` from that item: `not_found`, the same as for an id that does not exist.
+13. A question is asked and answered by an agent acting for a human: the answer is appended with `onBehalfOf`, and a second answer leaves both in `answers`. An agent acting for no human answers: `permission_denied`, reason `human_principal_required`. After the asker withdraws it, an answer is `invalid_argument`, reason `question_withdrawn`.
+14. A thread is started and answered: message numbers increase, reading by the second number returns the whole thread marked `untrusted`, and an unknown number is `not_found`.
+15. One reader has one `thread_unread` entry for a thread with several new messages. Reading with `peek` leaves it; reading without clears it for that reader and no other.
+16. A small text file is shared and read back as text. Its author removes it: the message and its number stay, the content is gone. Another person's agent is refused with `permission_denied`, reason `not_author`.
+17. A question whose section changed after it was asked is answered: `invalid_argument`, reason `question_out_of_date`.
+18. An agent in another, empty tenant opens a thread, a question, a file, and a message number: `not_found`, the same as for ones that do not exist.
 
 Fixtures and hooks:
 
@@ -359,6 +409,7 @@ Fixtures and hooks:
 - Scenarios that move work items rely only on transitions that are ungated under §5.2, such as `proposed → researching → cancelled`; scenario 5 needs the runtime to arrange an item with a gated transition.
 - Scenario 10 needs the runtime to mint a spawned agent; its last check also needs the gated-transition fixture of scenario 5.
 - Scenario 12 needs the runtime to mint an agent outside the suite's domain.
+- Scenarios 13, 15, and 16 need two people the runtime knows, for agents to act for. Scenario 17 needs the runtime to arrange an out-of-date question, and scenario 18 to mint an agent in a tenant that holds no conversations. Scenario 15 needs the thread to count toward both readers' inboxes, which the runtime arranges when it lists only some threads.
 - Scenario 9 needs a runtime-side hook, such as a count of `human_gate` reviews recorded during the run: reviews are not observable through the binding alone.
 
 Ordering, ranking, search quality, and impact inference are not conformance-gated, consistent with PRIORITY-ENGINE-SPEC.md §7 and KNOWLEDGE-SPEC.md §7.3.
@@ -370,10 +421,11 @@ Ordering, ranking, search quality, and impact inference are not conformance-gate
 This specification does not define:
 
 - **A server.** Runtimes implement the binding; this repository defines its contract.
-- **MCP resources or prompts.** Everything is a tool in this draft. Specs as MCP resources may follow once a reference shows the value.
+- **MCP resources or prompts.** Everything is a tool in this draft, apart from the resources a host needs to load a view (§5.6). Specs as MCP resources may follow once a reference shows the value.
 - **Agent-to-agent transport.** That is the wire protocol (§2).
 - **Token issuance.** OAuth flows, client registration, and session lifecycle are implementation-defined (§3.2).
-- **Approval UI.** The binding hands approvals off; it does not render them. Read-only review views are allowed (§5.6); deciding through the binding is not.
+- **Importing conversations, and administering them.** Those are the runtime's own (CONVERSATION-SPEC.md §4.3, §4.4).
+- **Approval UI.** The binding hands approvals off; it does not render them. Views are allowed (§5.6); deciding through the binding is not.
 - **A general work-item update.** Beyond status, estimates, impact, and links, editing an item is out of scope for this draft.
 
 ---

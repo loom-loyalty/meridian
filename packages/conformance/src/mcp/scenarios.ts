@@ -15,7 +15,9 @@ import type {
   WorkItem,
   WorkItemClaim,
 } from "@loom-loyalty/meridian-types";
+import { conversationScenarios } from "./conversation.js";
 import {
+  MCP_DESTRUCTIVE_TOOLS,
   MCP_PROPOSE_TOOLS,
   MCP_READ_TOOLS,
   callError,
@@ -227,7 +229,7 @@ function heartbeat(target: McpConformanceTarget) {
 const catalogue: McpConformanceScenario = {
   name: "catalogue",
   description:
-    "tools/list serves all 20 meridian_* tools with the §5 annotations; extra tools avoid the meridian_ prefix; a read token does not list propose tools (SHOULD)",
+    "tools/list serves every meridian_* tools with the §5 annotations; extra tools avoid the meridian_ prefix; a read token does not list propose tools (SHOULD)",
   specRef: "§4.3, §5",
   async run(target) {
     const agent = await propose(target);
@@ -260,7 +262,7 @@ const catalogue: McpConformanceScenario = {
         ann?.readOnlyHint === false,
         `${name}: propose tools set readOnlyHint: false, got ${show(ann)}`,
       );
-      const destructive = name === "meridian_withdraw_proposal";
+      const destructive = MCP_DESTRUCTIVE_TOOLS.has(name);
       check(
         ann?.destructiveHint === destructive,
         `${name}: expected destructiveHint: ${destructive}, got ${show(ann)}`,
@@ -940,5 +942,6 @@ export const mcpScenarios: ReadonlyArray<McpConformanceScenario> = [
   linkArtifact,
   traceFromWorkItem,
   traceHiddenFromOutsider,
+  ...conversationScenarios,
   noHumanGateReview,
 ];
