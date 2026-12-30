@@ -1,5 +1,13 @@
 # @meridian/example-cf-hyperdrive-postgres
 
+## 0.0.13
+
+### Patch Changes
+
+- Updated dependencies [9cd43ba]
+  - @loom-loyalty/meridian-types@0.10.0
+  - @loom-loyalty/meridian-runtime-cloudflare@0.7.6
+
 ## 0.0.12
 
 ### Patch Changes

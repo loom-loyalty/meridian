@@ -1,5 +1,12 @@
 # @loom-loyalty/meridian-priority-reference
 
+## 0.2.12
+
+### Patch Changes
+
+- Updated dependencies [9cd43ba]
+  - @loom-loyalty/meridian-types@0.10.0
+
 ## 0.2.11
 
 ### Patch Changes
